@@ -87,7 +87,7 @@ export class BridgeConnection {
       this.#emit({ type: "toolRunning", tool: msg.tool, args: msg.args });
       let reply;
       try {
-        const result = await runTool(msg.tool, msg.args ?? {});
+        const result = await runTool(msg.tool, msg.args ?? {}, { timeoutMs: msg.timeoutMs });
         reply = { type: "toolResult", id: msg.id, ok: true, result };
       } catch (err) {
         console.warn(`${MODULE_ID} | tool ${msg.tool} failed`, err);

@@ -3,7 +3,14 @@
 // Every handler runs in the GM's browser with the GM's permissions. Names and
 // input schemas must match container/src/tools.js.
 
+import { MODULE_ID } from "./constants.js";
+import { confirmChange } from "./confirm.js";
+import { MODULE_COMMANDS, availableCommands } from "./module-commands.js";
+
 const MAX_TEXT = 12000;
+const SECRET_KEY = /(token|secret|password|passwd|api[-_]?key|apikey|credential)/i;
+/** Documents Claude may never create, change or delete. */
+const PROTECTED_DOCUMENTS = new Set(["User", "Setting"]);
 const DEGREES = ["critical failure", "failure", "success", "critical success"];
 
 // ---------------------------------------------------------------- helpers
@@ -191,6 +198,101 @@ function statisticFor(actor, check) {
   if (stat) return stat;
   const known = ["perception", ...Object.keys(actor.saves ?? {}), ...Object.keys(actor.skills ?? {})];
   throw new Error(`${actor.name} has no "${check}" check. Known: ${known.join(", ")}`);
+}
+
+
+// ---------------------------------------------------------------- round 2 helpers
+
+/** JSON size of a value, for outlines of data too large to return. */
+function sizeOf(value) {
+  try {
+    return JSON.stringify(value)?.length ?? 0;
+  } catch {
+    return -1;
+  }
+}
+
+/** A short outline of an object or array: each key with its JSON size. */
+function outline(value) {
+  if (Array.isArray(value)) {
+    return value.slice(0, 200).map((v, i) => ({ path: String(i), name: v?.name, type: v?.type, chars: sizeOf(v) }));
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sizeOf(v)]));
+  }
+  return value;
+}
+
+async function resolveDoc(uuid) {
+  const doc = await fromUuid(uuid);
+  if (!doc) throw new Error(`Nothing found at ${uuid}.`);
+  return doc;
+}
+
+function assertEditable(doc) {
+  if (PROTECTED_DOCUMENTS.has(doc.documentName)) {
+    throw new Error(`${doc.documentName} documents cannot be changed by the assistant.`);
+  }
+  if (doc.pack) {
+    const pack = game.packs.get(doc.pack);
+    if (pack?.locked) throw new Error(`${doc.uuid} is in a locked compendium (${doc.pack}).`);
+  }
+}
+
+function denied() {
+  return new Error("The GM declined this change.");
+}
+
+function sceneFor(ref) {
+  if (!ref) {
+    if (!canvas?.scene) throw new Error("The GM is not viewing a scene; pass scene.");
+    return canvas.scene;
+  }
+  const byUuid = ref.includes(".") ? fromUuidSync(ref) : null;
+  const scene =
+    (byUuid?.documentName === "Scene" ? byUuid : null) ??
+    game.scenes.get(ref) ??
+    game.scenes.find((s) => s.name.toLowerCase() === ref.toLowerCase());
+  if (!scene) throw new Error(`No scene "${ref}".`);
+  return scene;
+}
+
+/** Collection name on a Scene for "tiles", "Tile", "walls", "Wall", … */
+function placeableCollection(scene, type) {
+  const embedded = scene.constructor.metadata.embedded ?? {};
+  const wanted = type.toLowerCase();
+  for (const [documentName, collection] of Object.entries(embedded)) {
+    if (documentName.toLowerCase() === wanted || collection.toLowerCase() === wanted) return collection;
+  }
+  throw new Error(`Scenes have no "${type}". Available: ${Object.values(embedded).join(", ")}`);
+}
+
+function placeableLabel(doc) {
+  return (
+    doc.name ||
+    doc.text ||
+    doc.label ||
+    doc.path ||
+    doc.texture?.src?.split("/").pop() ||
+    doc.entry?.name ||
+    null
+  );
+}
+
+function placeableSummary(doc) {
+  const out = { uuid: doc.uuid, id: doc.id, label: placeableLabel(doc) };
+  if (doc.x !== undefined) Object.assign(out, { x: Math.round(doc.x), y: Math.round(doc.y) });
+  if (doc.width !== undefined) Object.assign(out, { width: doc.width, height: doc.height });
+  if (doc.elevation) out.elevation = doc.elevation;
+  if (doc.hidden) out.hidden = true;
+  if (doc.documentName === "Wall") {
+    out.c = doc.c;
+    if (doc.door) Object.assign(out, { door: doc.door, doorState: doc.ds });
+  }
+  if (doc.documentName === "Region") out.behaviors = doc.behaviors?.map((b) => b.type) ?? [];
+  const flags = Object.keys(doc.flags ?? {});
+  if (flags.length) out.flags = flags;
+  return out;
 }
 
 // ---------------------------------------------------------------- handlers
@@ -417,12 +519,179 @@ const HANDLERS = {
     await actor.decreaseCondition(slug, { forceRemove: true });
     return { actor: actor.name, removed: true, conditions: conditionsOf(actor) };
   },
+
+  // ---------------------------------------------------------- round 2
+
+  "get-document-raw": async ({ uuid, path, maxChars = 30000 }) => {
+    const doc = await resolveDoc(uuid);
+    const data = doc.toObject();
+    const value = path ? foundry.utils.getProperty(data, path) : data;
+    if (value === undefined) {
+      const top = path?.includes(".") ? path.slice(0, path.lastIndexOf(".")) : null;
+      const parent = top ? foundry.utils.getProperty(data, top) : data;
+      throw new Error(`No data at "${path}". Keys there: ${Object.keys(parent ?? {}).join(", ")}`);
+    }
+    const json = JSON.stringify(value);
+    if (json.length <= maxChars) return { uuid: doc.uuid, path: path ?? null, data: value };
+    return {
+      uuid: doc.uuid,
+      path: path ?? null,
+      tooLarge: json.length,
+      note: "Too large to return whole. Ask again with a deeper path; sizes are JSON characters.",
+      outline: outline(value),
+    };
+  },
+
+  "list-placeables": ({ type, scene: sceneRef, query, flag, limit = 50 }) => {
+    const scene = sceneFor(sceneRef);
+    const collection = placeableCollection(scene, type);
+    const needle = query?.toLowerCase();
+    const docs = scene[collection].contents.filter(
+      (d) =>
+        (!flag || d.flags?.[flag] !== undefined) &&
+        (!needle || (placeableLabel(d) ?? "").toLowerCase().includes(needle))
+    );
+    return {
+      scene: scene.name,
+      sceneUuid: scene.uuid,
+      collection,
+      total: docs.length,
+      results: docs.slice(0, limit).map(placeableSummary),
+    };
+  },
+
+  "update-document": async ({ uuid, changes, reason }, ctx) => {
+    const doc = await resolveDoc(uuid);
+    assertEditable(doc);
+    const keys = Object.keys(changes ?? {});
+    if (!keys.length) throw new Error("No changes given.");
+    if (keys.some((k) => k === "_id" || k.startsWith("_stats"))) throw new Error("_id and _stats cannot be changed.");
+    const label = `${doc.documentName} "${doc.name ?? placeableLabel(doc) ?? doc.id}"`;
+    if (!(await confirmChange(`Update ${label}`, reason, { uuid, changes }, ctx.timeoutMs))) throw denied();
+    await doc.update(changes);
+    const data = doc.toObject();
+    return {
+      updated: doc.uuid,
+      now: Object.fromEntries(
+        keys.filter((k) => !k.includes("-=")).map((k) => [k, foundry.utils.getProperty(data, k)])
+      ),
+    };
+  },
+
+  "create-document": async ({ documentName, data, parent: parentUuid, reason }, ctx) => {
+    if (PROTECTED_DOCUMENTS.has(documentName)) throw new Error(`${documentName} documents cannot be created by the assistant.`);
+    const cls = getDocumentClass(documentName);
+    if (!cls) throw new Error(`Unknown document type "${documentName}".`);
+    const parent = parentUuid ? await resolveDoc(parentUuid) : null;
+    if (parent) assertEditable(parent);
+    const where = parent ? ` in ${parent.documentName} "${parent.name ?? parent.id}"` : "";
+    const title = `Create ${documentName} "${data?.name ?? data?.text ?? "unnamed"}"${where}`;
+    if (!(await confirmChange(title, reason, { documentName, parent: parentUuid ?? null, data }, ctx.timeoutMs))) {
+      throw denied();
+    }
+    const created = parent
+      ? (await parent.createEmbeddedDocuments(documentName, [data]))[0]
+      : await cls.create(data);
+    if (!created) throw new Error("Foundry did not create the document (a module or the system may have blocked it).");
+    return { created: created.uuid, name: created.name ?? null };
+  },
+
+  "delete-document": async ({ uuid, reason }, ctx) => {
+    const doc = await resolveDoc(uuid);
+    assertEditable(doc);
+    const label = `${doc.documentName} "${doc.name ?? placeableLabel(doc) ?? doc.id}"`;
+    if (!(await confirmChange(`Delete ${label}`, reason, { uuid }, ctx.timeoutMs))) throw denied();
+    await doc.delete();
+    return { deleted: uuid };
+  },
+
+  "add-from-compendium": async ({ actor: ref, uuids, reason }, ctx) => {
+    const actor = await resolveActor(ref);
+    const sources = [];
+    const problems = [];
+    for (const uuid of uuids) {
+      const doc = await fromUuid(uuid);
+      if (doc?.documentName === "Item") sources.push(doc);
+      else problems.push(`${uuid}: not an Item`);
+    }
+    if (!sources.length) throw new Error(`Nothing to add. ${problems.join("; ")}`);
+    const names = sources.map((d) => d.name);
+    const title = `Add ${sources.length} item(s) to ${actor.name}`;
+    if (!(await confirmChange(title, reason, { actor: actor.uuid, items: names }, ctx.timeoutMs))) throw denied();
+    const data = sources.map((d) => game.items.fromCompendium(d));
+    const created = await actor.createEmbeddedDocuments("Item", data);
+    return { actor: actor.name, added: created.map((i) => i.name), skipped: problems };
+  },
+
+  "get-settings": ({ module }) => {
+    const out = [];
+    for (const setting of game.settings.settings.values()) {
+      if (setting.namespace !== module) continue;
+      let value;
+      try {
+        value = game.settings.get(setting.namespace, setting.key);
+      } catch (err) {
+        value = `[unreadable: ${err.message}]`;
+      }
+      const secret =
+        (setting.namespace === MODULE_ID && setting.key === "bridgeToken") ||
+        SECRET_KEY.test(setting.key) ||
+        SECRET_KEY.test(setting.name ?? "");
+      if (secret && value) value = "[redacted]";
+      if (sizeOf(value) > 4000) value = { tooLarge: sizeOf(value), outline: outline(value) };
+      out.push({
+        key: setting.key,
+        name: setting.name ? game.i18n.localize(setting.name) : null,
+        hint: setting.hint ? game.i18n.localize(setting.hint).slice(0, 300) : undefined,
+        scope: setting.scope,
+        shownInMenu: Boolean(setting.config),
+        value,
+        default: secret ? undefined : setting.default,
+        choices: setting.choices,
+      });
+    }
+    if (!out.length) {
+      const namespaces = [...new Set([...game.settings.settings.values()].map((s) => s.namespace))].sort();
+      throw new Error(`No settings for "${module}". Namespaces with settings: ${namespaces.join(", ")}`);
+    }
+    return out;
+  },
+
+  "set-setting": async ({ module, key, value, reason }, ctx) => {
+    if (module === MODULE_ID) throw new Error("The assistant cannot change its own settings.");
+    const setting = game.settings.settings.get(`${module}.${key}`);
+    if (!setting) throw new Error(`No setting ${module}.${key}. Use get-settings to list them.`);
+    const before = game.settings.get(module, key);
+    const name = setting.name ? game.i18n.localize(setting.name) : key;
+    const title = `Change setting "${name}" (${module})`;
+    if (!(await confirmChange(title, reason, { setting: `${module}.${key}`, scope: setting.scope, from: before, to: value }, ctx.timeoutMs))) {
+      throw denied();
+    }
+    await game.settings.set(module, key, value);
+    return { setting: `${module}.${key}`, value: game.settings.get(module, key) };
+  },
+
+  "list-module-commands": ({ module }) => {
+    const commands = availableCommands(module);
+    return commands.length ? commands : { commands: [], note: "No commands registered for active modules yet." };
+  },
+
+  "run-module-command": async ({ module, command, args = {}, reason }, ctx) => {
+    const def = MODULE_COMMANDS[module]?.[command];
+    if (!def) throw new Error(`No command ${module}/${command}. Use list-module-commands.`);
+    if (!game.modules.get(module)?.active) throw new Error(`Module ${module} is not active in this world.`);
+    if (def.changes) {
+      const ok = await confirmChange(`${module}: ${command}`, reason, args, ctx.timeoutMs);
+      if (!ok) throw denied();
+    }
+    return def.run(args);
+  },
 };
 
-export async function runTool(name, args) {
+export async function runTool(name, args, ctx = {}) {
   const handler = HANDLERS[name];
   if (!handler) throw new Error(`This module version has no tool "${name}". Update the module.`);
-  return handler(args);
+  return handler(args, ctx);
 }
 
 export const TOOL_NAMES = Object.keys(HANDLERS);

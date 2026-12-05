@@ -19,6 +19,8 @@ const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN ?? "";
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL ?? "";
 const WORKDIR = process.env.WORKDIR ?? "/workspace";
 const TOOL_TIMEOUT_MS = Number(process.env.TOOL_TIMEOUT_MS ?? 30000);
+// Tools that wait for the GM to click Allow/Deny in Foundry.
+const CONFIRM_TIMEOUT_MS = Number(process.env.CONFIRM_TIMEOUT_MS ?? 300000);
 const MCP_CONFIG = process.env.MCP_CONFIG_PATH ?? "/tmp/pf2e-assistant-mcp.json";
 
 if (BRIDGE_TOKEN.length < 16) {
@@ -240,13 +242,15 @@ const server = http.createServer(async (req, res) => {
       });
     }
     const id = randomUUID();
+    const timeoutMs = body.confirm ? CONFIRM_TIMEOUT_MS : TOOL_TIMEOUT_MS;
     const answer = await new Promise((resolve) => {
       const timer = setTimeout(() => {
         pending.delete(id);
-        resolve({ ok: false, error: `Foundry did not answer within ${TOOL_TIMEOUT_MS / 1000}s.` });
-      }, TOOL_TIMEOUT_MS);
+        resolve({ ok: false, error: `Foundry did not answer within ${timeoutMs / 1000}s.` });
+      }, timeoutMs);
       pending.set(id, { resolve, timer });
-      send(gm, { type: "toolCall", id, tool: body.tool, args: body.args ?? {} });
+      // The browser auto-denies an unanswered approval a little before this.
+      send(gm, { type: "toolCall", id, tool: body.tool, args: body.args ?? {}, timeoutMs });
     });
     return reply(res, 200, answer);
   }

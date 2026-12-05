@@ -51,7 +51,13 @@ try {
   const client = new Client({ name: "smoke", version: "0" });
   await client.connect(new StdioClientTransport({ command: cfg.command, args: cfg.args, env: cfg.env }));
   const { tools } = await client.listTools();
-  check(tools.length === 14, `MCP lists ${tools.length} tools`);
+  check(tools.length === 24, `MCP lists ${tools.length} tools`);
+  const upd = tools.find((t) => t.name === "update-document");
+  check(
+    upd?.inputSchema?.properties?.changes?.type === "object" &&
+      ["uuid", "changes", "reason"].every((k) => upd.inputSchema.required?.includes(k)),
+    "update-document schema: changes is an object, uuid/changes/reason required"
+  );
   const roll = tools.find((t) => t.name === "roll-check");
   check(roll?.inputSchema?.required?.includes("actor"), "roll-check schema has required actor");
 

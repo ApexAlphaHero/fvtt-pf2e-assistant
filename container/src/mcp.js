@@ -20,7 +20,7 @@ for (const tool of TOOLS) {
         const res = await fetch(`${BRIDGE}/internal/call`, {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Internal-Token": TOKEN },
-          body: JSON.stringify({ tool: tool.name, args: args ?? {} }),
+          body: JSON.stringify({ tool: tool.name, args: args ?? {}, confirm: Boolean(tool.confirm) }),
         });
         const body = await res.json();
         if (!res.ok || !body.ok) {

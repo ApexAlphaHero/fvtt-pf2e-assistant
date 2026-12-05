@@ -16,5 +16,7 @@
   "PF2EAI.NewChat": "New chat",
   "PF2EAI.Reconnect": "Reconnect",
   "PF2EAI.Empty": "Ask a rules question, look up a creature, or have me roll and apply conditions.",
-  "PF2EAI.Thinking": "Thinking…"
+  "PF2EAI.Thinking": "Thinking…",
+  "PF2EAI.Settings.ConfirmChanges.Name": "Ask before changes",
+  "PF2EAI.Settings.ConfirmChanges.Hint": "Show an Allow/Deny dialog before Claude creates, updates or deletes documents, changes settings, or runs module commands. Chat posts, rolls and conditions never ask. Strongly recommended: text in journals and compendiums could try to steer Claude."
 }

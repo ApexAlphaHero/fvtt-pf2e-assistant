@@ -286,6 +286,14 @@ Hooks.once("init", () => {
     default: "",
     onChange: reconnect,
   });
+  game.settings.register(MODULE_ID, "confirmChanges", {
+    name: "PF2EAI.Settings.ConfirmChanges.Name",
+    hint: "PF2EAI.Settings.ConfirmChanges.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true,
+  });
   game.settings.register(MODULE_ID, "sessionId", {
     scope: "client",
     config: false,

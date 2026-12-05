@@ -137,4 +137,111 @@ export const TOOLS = [
       condition: z.string(),
     },
   },
+
+  // ------------------------------------------------------------ round 2
+  // Tools marked confirm: true show the GM an Allow/Deny dialog in Foundry and
+  // wait for the answer (up to a few minutes).
+  {
+    name: "get-document-raw",
+    description:
+      "Stored (source) data of any document by UUID, e.g. a tile's module flags, an actor's items, a wall's door settings. Narrow with path (dot notation, e.g. flags.monks-active-tiles or items.3). Too-large results come back as a key/size outline to narrow further.",
+    input: {
+      uuid: z.string(),
+      path: z.string().optional().describe("Dot path into the data, e.g. flags, system.details, items"),
+      maxChars: z.number().int().min(1000).max(100000).optional().describe("Default 30000"),
+    },
+  },
+  {
+    name: "list-placeables",
+    description:
+      "List documents placed on a scene (tiles, walls, lights, sounds, regions, drawings, notes, tokens, templates), with UUIDs, positions and which modules have flags on each.",
+    input: {
+      type: z.string().describe("Collection or document name: tiles, walls, lights, sounds, regions, drawings, notes, tokens, templates"),
+      scene: z.string().optional().describe("Scene UUID or name; default the scene the GM is viewing"),
+      query: z.string().optional().describe("Name/label substring"),
+      flag: z.string().optional().describe("Only documents with flags from this module id"),
+      limit: z.number().int().min(1).max(200).optional().describe("Default 50"),
+    },
+  },
+  {
+    name: "update-document",
+    confirm: true,
+    description:
+      "Update any document by UUID with dot-path changes, e.g. {\"flags.monks-active-tiles.active\": true}. Use \"-=key\" with null to delete a key. Asks the GM to approve. User and Setting documents are refused (use set-setting).",
+    input: {
+      uuid: z.string(),
+      changes: z.record(z.string(), z.unknown()).describe("Dot-path keys to new values"),
+      reason: z.string().describe("One sentence the GM sees in the approval dialog"),
+    },
+  },
+  {
+    name: "create-document",
+    confirm: true,
+    description:
+      "Create a document: world-level (Actor, Item, JournalEntry, Scene, Macro, RollTable…) or embedded in a parent (Item on an Actor, Tile/Wall/Region on a Scene, JournalEntryPage on a JournalEntry). Asks the GM to approve.",
+    input: {
+      documentName: z.string().describe("e.g. Item, Tile, Wall, JournalEntryPage, ActiveEffect"),
+      data: z.record(z.string(), z.unknown()).describe("Document data (name, type, system, flags…)"),
+      parent: z.string().optional().describe("Parent UUID for embedded documents"),
+      reason: z.string(),
+    },
+  },
+  {
+    name: "delete-document",
+    confirm: true,
+    description: "Delete a document by UUID. Asks the GM to approve.",
+    input: {
+      uuid: z.string(),
+      reason: z.string(),
+    },
+  },
+  {
+    name: "add-from-compendium",
+    confirm: true,
+    description:
+      "Add compendium items (actions, feats, spells, equipment…) to an actor in one batch, keeping the compendium link. One approval for the whole batch.",
+    input: {
+      actor: actorRef,
+      uuids: z.array(z.string()).min(1).max(100).describe("Compendium Item UUIDs"),
+      reason: z.string(),
+    },
+  },
+  {
+    name: "get-settings",
+    description:
+      "A module's registered settings: key, name, scope, current value, default and choices. Values that look like secrets are redacted. Use module id 'core' or a system id too.",
+    input: {
+      module: z.string().describe("Module id, e.g. monks-little-details, pf2e-toolbelt, core, pf2e"),
+    },
+  },
+  {
+    name: "set-setting",
+    confirm: true,
+    description: "Change one setting (module.key). Asks the GM to approve. The pf2e-assistant module's own settings cannot be changed.",
+    input: {
+      module: z.string(),
+      key: z.string(),
+      value: z.unknown(),
+      reason: z.string(),
+    },
+  },
+  {
+    name: "list-module-commands",
+    description:
+      "Module commands this assistant can run (a fixed, reviewed list per module, e.g. triggering a Monk's Active Tile). Returns module, command, description and arguments.",
+    input: {
+      module: z.string().optional(),
+    },
+  },
+  {
+    name: "run-module-command",
+    confirm: true,
+    description: "Run a command from list-module-commands. Commands that change the world ask the GM to approve.",
+    input: {
+      module: z.string(),
+      command: z.string(),
+      args: z.record(z.string(), z.unknown()).optional(),
+      reason: z.string(),
+    },
+  },
 ];

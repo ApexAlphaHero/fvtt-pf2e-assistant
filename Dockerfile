@@ -23,6 +23,7 @@ ENV CLAUDE_CONFIG_DIR=/config \
     HOME=/config \
     WORKDIR=/workspace \
     PORT=8765 \
+    MCP_TOOL_TIMEOUT=330000 \
     NODE_ENV=production
 VOLUME /config
 
