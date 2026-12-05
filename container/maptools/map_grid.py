@@ -285,8 +285,41 @@ def classify(img_path, grid):
                                "brightness": {k: int(v) for k, v in zip("NESW", vals)}})
             line += sym
         plan.append(line)
+    drop_unsupported_diagonals(plan, unsure)
     return {"cols": cols, "rows": rows, "threshold": round(float(t), 1),
             "unsureBand": [round(float(band[0]), 1), round(float(band[1]), 1)], "plan": plan, "unsure": unsure}
+
+
+# A diagonal is a real wall corner only if the two squares beside its solid
+# half are not floor (◣: solid bottom-left, so the squares W and S of it).
+# Pit and shadow corners inside open floor fail this and become floor.
+SUPPORT = {"◤": ((0, -1), (-1, 0)), "◥": ((0, 1), (-1, 0)), "◣": ((0, -1), (1, 0)), "◢": ((0, 1), (1, 0))}
+
+
+def drop_unsupported_diagonals(plan, unsure):
+    rows, cols = len(plan), len(plan[0]) if plan else 0
+    grid = [list(r) for r in plan]
+    flagged = {u["square"]: u for u in unsure}
+    for r in range(rows):
+        for c in range(cols):
+            sym = grid[r][c]
+            if sym not in SUPPORT:
+                continue
+            ok = True
+            for dr, dc in SUPPORT[sym]:
+                rr, cc = r + dr, c + dc
+                if 0 <= rr < rows and 0 <= cc < cols and plan[rr][cc] == FLOOR:
+                    ok = False
+            if not ok:
+                grid[r][c] = FLOOR
+                ref = cell_ref(r, c)
+                entry = flagged.get(ref)
+                note = f"diagonal {sym} has floor beside its solid half; set to floor"
+                if entry:
+                    entry["guess"], entry["why"] = FLOOR, f"{entry['why']} and {note}"
+                else:
+                    unsure.append({"square": ref, "guess": FLOOR, "why": note})
+    plan[:] = ["".join(r) for r in grid]
 
 
 # ---------------------------------------------------------------- drawing
