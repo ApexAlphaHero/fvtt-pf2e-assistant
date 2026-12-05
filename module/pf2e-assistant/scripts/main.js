@@ -144,7 +144,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   static tabName = "pf2eAssistant";
 
   static DEFAULT_OPTIONS = {
-    classes: ["pf2e-assistant"],
+    classes: ["pf2e-assistant", "flexcol"],
     window: { title: "PF2EAI.Title" },
     actions: {
       send: AssistantTab.#onSend,
