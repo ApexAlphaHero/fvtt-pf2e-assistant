@@ -647,7 +647,11 @@ const HANDLERS = {
         shownInMenu: Boolean(setting.config),
         value,
         default: secret ? undefined : setting.default,
-        choices: setting.choices,
+        choices: setting.choices
+          ? Object.fromEntries(
+              Object.entries(setting.choices).map(([k, v]) => [k, typeof v === "string" ? game.i18n.localize(v) : v])
+            )
+          : undefined,
       });
     }
     if (!out.length) {
