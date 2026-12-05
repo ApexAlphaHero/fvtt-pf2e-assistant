@@ -14,6 +14,9 @@ function plainText(html, max = MAX_TEXT) {
   const withLabels = String(html)
     // @UUID[...]{Label}, @Check[...]{Label}, @Damage[...]{Label} -> Label
     .replace(/@\w+\[[^\]]*\]\{([^}]*)\}/g, "$1")
+    // [[/act grapple]]{Athletics} -> Athletics; [[/r 2d6]] -> 2d6
+    .replace(/\[\[\/\w+\s+[^\]]*\]\]\{([^}]*)\}/g, "$1")
+    .replace(/\[\[\/\w+\s+([^\]]*)\]\]/g, "$1")
     // @Check[fortitude|dc:20] -> "fortitude|dc:20" check
     .replace(/@Check\[([^\]]*)\]/g, "$1 check")
     .replace(/@\w+\[([^\]]*)\]/g, "$1")
@@ -101,7 +104,14 @@ function actorSummary(actor, includeItems) {
         .map((s) => [s.slug, mod(s.mod)])
     );
   }
-  if (attrs.speed) {
+  // pf2e 7+: system.movement.speeds.<type>.value (0 = none); older: attributes.speed.
+  const movement = sys.movement?.speeds;
+  if (movement) {
+    out.speeds = {};
+    for (const [type, s] of Object.entries(movement)) {
+      if (type !== "travel" && s?.value > 0) out.speeds[type] = s.value;
+    }
+  } else if (attrs.speed) {
     out.speeds = { land: attrs.speed.total ?? attrs.speed.value };
     for (const s of attrs.speed.otherSpeeds ?? []) out.speeds[s.type] = s.total ?? s.value;
   }
@@ -118,7 +128,10 @@ function actorSummary(actor, includeItems) {
       .map((s) => ({
         name: s.label,
         attack: s.variants?.map((v) => v.label).join(" / "),
-        traits: (s.traits ?? []).map((t) => t.name ?? t),
+        // PCs carry weapon traits in weaponTraits; NPC strikes have them in traits.
+        traits: [
+          ...new Set([...(s.traits ?? []), ...(s.weaponTraits ?? [])].map((t) => t.name ?? t)),
+        ].filter((t) => t !== "attack"),
       }));
   }
 
@@ -251,7 +264,9 @@ const HANDLERS = {
       if (pack && p.collection !== pack) continue;
       if (documentType && p.documentName !== documentType) continue;
       if (!p.visible) continue;
-      const index = await p.getIndex({ fields: ["type", "system.level.value"] });
+      const index = await p.getIndex({
+        fields: ["type", "system.level.value", "system.details.level.value"],
+      });
       for (const e of index) {
         const name = e.name?.toLowerCase();
         if (!name?.includes(needle)) continue;
@@ -259,7 +274,7 @@ const HANDLERS = {
           uuid: e.uuid ?? `Compendium.${p.collection}.${p.documentName}.${e._id}`,
           name: e.name,
           type: e.type,
-          level: e.system?.level?.value,
+          level: e.system?.level?.value ?? e.system?.details?.level?.value,
           pack: p.collection,
           rank: name === needle ? 0 : name.startsWith(needle) ? 1 : 2,
         });
