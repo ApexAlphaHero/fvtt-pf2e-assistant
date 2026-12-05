@@ -1,0 +1,19 @@
+{
+  "id": "pf2e-assistant",
+  "title": "PF2E Assistant",
+  "description": "GM-only Claude chat in the sidebar. Talks to a pf2e-assistant container running Claude Code and lets it look things up and act in this world with the GM's permissions.",
+  "version": "0.2.0",
+  "compatibility": {
+    "minimum": "13",
+    "verified": "14",
+    "maximum": "14"
+  },
+  "authors": [{ "name": "ApexAlphaHero" }],
+  "esmodules": ["scripts/main.js"],
+  "styles": ["styles/assistant.css"],
+  "languages": [{ "lang": "en", "name": "English", "path": "lang/en.json" }],
+  "relationships": {
+    "systems": [{ "id": "pf2e", "type": "system" }]
+  },
+  "flags": {}
+}

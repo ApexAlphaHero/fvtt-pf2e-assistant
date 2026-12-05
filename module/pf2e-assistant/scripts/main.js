@@ -1,0 +1,320 @@
+/**
+ * PF2E Assistant: a GM-only sidebar chat with Claude Code.
+ *
+ * The GM's browser keeps a WebSocket to the pf2e-assistant container. Chat
+ * goes over it, and Claude's Foundry tool calls come back over it to run
+ * here (tools.js) with the GM's permissions. Players get nothing: the tab is
+ * GM-only and the connection settings are stored per browser.
+ */
+import { MODULE_ID } from "./constants.js";
+import { BridgeConnection } from "./connection.js";
+
+const { HandlebarsApplicationMixin } = foundry.applications.api;
+const { AbstractSidebarTab } = foundry.applications.sidebar;
+
+const MAX_HISTORY = 200;
+const connection = new BridgeConnection();
+
+// ---------------------------------------------------------------- chat state
+
+/** Conversation shown in the tab; survives tab re-renders and page reloads. */
+const state = {
+  /** @type {Array<{role: "user"|"assistant"|"tool"|"error", text: string, streaming?: boolean}>} */
+  history: [],
+  busy: false,
+  draft: "",
+};
+
+function saveHistory() {
+  state.history = state.history.slice(-MAX_HISTORY);
+  const stored = state.history.map(({ role, text }) => ({ role, text }));
+  game.settings.set(MODULE_ID, "history", stored);
+}
+
+function tab() {
+  return ui.pf2eAssistant?.rendered ? ui.pf2eAssistant : null;
+}
+
+function lastStreaming() {
+  const last = state.history.at(-1);
+  return last?.role === "assistant" && last.streaming ? last : null;
+}
+
+function toolLabel(name, input) {
+  const short = name.replace(/^mcp__foundry__/, "");
+  if (short === "Skill") return `skill: ${input?.skill ?? input?.name ?? "?"}`;
+  const firstArg = input && Object.values(input).find((v) => typeof v === "string");
+  return firstArg ? `${short}: ${firstArg}` : short;
+}
+
+connection.on((event) => {
+  switch (event.type) {
+    case "status":
+      if (event.status !== "connected") state.busy = false;
+      tab()?.render();
+      return;
+    case "session":
+      game.settings.set(MODULE_ID, "sessionId", event.sessionId);
+      return;
+    case "text": {
+      let entry = lastStreaming();
+      if (!entry) {
+        entry = { role: "assistant", text: "", streaming: true };
+        state.history.push(entry);
+        tab()?.renderLog();
+      }
+      entry.text += event.delta;
+      tab()?.updateLastBubble();
+      return;
+    }
+    case "textEnd": {
+      const entry = lastStreaming();
+      if (entry) entry.streaming = false;
+      return;
+    }
+    case "tool":
+      if (lastStreaming()) lastStreaming().streaming = false;
+      state.history.push({ role: "tool", text: toolLabel(event.name, event.input) });
+      tab()?.renderLog();
+      return;
+    case "done":
+      state.busy = false;
+      if (lastStreaming()) lastStreaming().streaming = false;
+      if (event.sessionId) game.settings.set(MODULE_ID, "sessionId", event.sessionId);
+      if (event.cancelled) state.history.push({ role: "error", text: "Stopped." });
+      else if (event.isError) state.history.push({ role: "error", text: event.result || "Claude Code reported an error." });
+      saveHistory();
+      tab()?.render();
+      return;
+    case "error":
+      state.busy = false;
+      state.history.push({ role: "error", text: event.message });
+      saveHistory();
+      tab()?.render();
+      return;
+  }
+});
+
+// ---------------------------------------------------------------- rendering
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+let converter = null;
+/** Markdown to HTML. Input is escaped first, so no HTML from Claude reaches the page. */
+function markdown(text) {
+  const safe = escapeHtml(text);
+  if (globalThis.showdown) {
+    converter ??= new showdown.Converter({ tables: true, strikethrough: true, openLinksInNewWindow: true });
+    return converter.makeHtml(safe);
+  }
+  return safe.replace(/\n/g, "<br>");
+}
+
+function bubble(entry, index) {
+  const el = document.createElement("div");
+  el.dataset.index = index;
+  el.classList.add("bubble", entry.role);
+  if (entry.role === "assistant") el.innerHTML = markdown(entry.text);
+  else if (entry.role === "tool") {
+    el.innerHTML = `<i class="fa-solid fa-wrench"></i> `;
+    el.append(entry.text);
+  } else if (entry.role === "error") {
+    el.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> `;
+    el.append(entry.text);
+  } else el.textContent = entry.text;
+  return el;
+}
+
+const STATUS_CLASS = {
+  connected: "ok",
+  connecting: "pending",
+  disconnected: "pending",
+  unconfigured: "bad",
+  rejected: "bad",
+  replaced: "bad",
+};
+
+class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
+  static tabName = "pf2eAssistant";
+
+  static DEFAULT_OPTIONS = {
+    classes: ["pf2e-assistant"],
+    window: { title: "PF2EAI.Title" },
+    actions: {
+      send: AssistantTab.#onSend,
+      stop: AssistantTab.#onStop,
+      newChat: AssistantTab.#onNewChat,
+      reconnect: AssistantTab.#onReconnect,
+    },
+  };
+
+  static PARTS = {
+    body: { template: `modules/${MODULE_ID}/templates/assistant.hbs`, root: true },
+  };
+
+  #frame = null;
+
+  async _prepareContext(options) {
+    const context = await super._prepareContext(options);
+    const status = connection.status;
+    return Object.assign(context, {
+      busy: state.busy,
+      connected: status === "connected",
+      statusText: game.i18n.localize(`PF2EAI.Status.${status}`),
+      statusClass: STATUS_CLASS[status] ?? "pending",
+      canReconnect: status !== "connected" && status !== "connecting",
+    });
+  }
+
+  _onRender(context, options) {
+    super._onRender(context, options);
+    this.renderLog();
+    const input = this.element.querySelector("textarea[name=prompt]");
+    if (!input) return;
+    input.value = state.draft;
+    input.addEventListener("input", () => (state.draft = input.value));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        this.#send();
+      }
+    });
+    if (!state.busy) input.focus();
+  }
+
+  /** Rebuild the message list from state. */
+  renderLog() {
+    const log = this.element?.querySelector(".pf2e-assistant-log");
+    if (!log) return;
+    log.replaceChildren();
+    if (!state.history.length) {
+      const empty = document.createElement("div");
+      empty.className = "pf2e-assistant-empty";
+      empty.innerHTML = `<i class="fa-solid fa-hat-wizard"></i><p></p>`;
+      empty.querySelector("p").textContent = game.i18n.localize("PF2EAI.Empty");
+      log.append(empty);
+    }
+    state.history.forEach((entry, i) => log.append(bubble(entry, i)));
+    if (state.busy && !lastStreaming()) {
+      const thinking = document.createElement("div");
+      thinking.className = "bubble thinking";
+      thinking.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> `;
+      thinking.append(game.i18n.localize("PF2EAI.Thinking"));
+      log.append(thinking);
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  /** Update only the streaming bubble, at most once per frame. */
+  updateLastBubble() {
+    if (this.#frame) return;
+    this.#frame = requestAnimationFrame(() => {
+      this.#frame = null;
+      const log = this.element?.querySelector(".pf2e-assistant-log");
+      const index = state.history.length - 1;
+      const el = log?.querySelector(`.bubble[data-index="${index}"]`);
+      if (!el) return this.renderLog();
+      const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+      el.innerHTML = markdown(state.history[index].text);
+      if (atBottom) log.scrollTop = log.scrollHeight;
+    });
+  }
+
+  #send() {
+    const text = state.draft.trim();
+    if (!text || state.busy) return;
+    const sessionId = game.settings.get(MODULE_ID, "sessionId");
+    if (!connection.chat(text, sessionId)) {
+      ui.notifications.warn(game.i18n.localize(`PF2EAI.Status.${connection.status}`));
+      return;
+    }
+    state.history.push({ role: "user", text });
+    state.draft = "";
+    state.busy = true;
+    saveHistory();
+    this.render();
+  }
+
+  static #onSend() {
+    this.#send();
+  }
+
+  static #onStop() {
+    connection.cancel();
+  }
+
+  static async #onNewChat() {
+    if (state.busy) connection.cancel();
+    state.history = [];
+    state.busy = false;
+    await game.settings.set(MODULE_ID, "sessionId", "");
+    saveHistory();
+    this.render();
+  }
+
+  static #onReconnect() {
+    connection.connect();
+  }
+}
+
+// ---------------------------------------------------------------- setup
+
+Hooks.once("init", () => {
+  const reconnect = () => game.user?.isGM && connection.connect();
+
+  game.settings.register(MODULE_ID, "bridgeUrl", {
+    name: "PF2EAI.Settings.BridgeUrl.Name",
+    hint: "PF2EAI.Settings.BridgeUrl.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    default: "",
+    onChange: reconnect,
+  });
+  game.settings.register(MODULE_ID, "bridgeToken", {
+    name: "PF2EAI.Settings.BridgeToken.Name",
+    hint: "PF2EAI.Settings.BridgeToken.Hint",
+    scope: "client",
+    config: true,
+    type: String,
+    default: "",
+    onChange: reconnect,
+  });
+  game.settings.register(MODULE_ID, "sessionId", {
+    scope: "client",
+    config: false,
+    type: String,
+    default: "",
+  });
+  game.settings.register(MODULE_ID, "history", {
+    scope: "client",
+    config: false,
+    type: Array,
+    default: [],
+  });
+
+  // Register the sidebar tab, placed just before Settings.
+  CONFIG.ui.pf2eAssistant = AssistantTab;
+  const tabs = CONFIG.ui.sidebar.TABS;
+  const entry = { tooltip: "PF2EAI.Title", icon: "fa-solid fa-hat-wizard", gmOnly: true };
+  const reordered = {};
+  for (const [key, value] of Object.entries(tabs)) {
+    if (key === "settings") reordered.pf2eAssistant = entry;
+    reordered[key] = value;
+  }
+  reordered.pf2eAssistant ??= entry;
+  for (const key of Object.keys(tabs)) delete tabs[key];
+  Object.assign(tabs, reordered);
+});
+
+Hooks.once("ready", () => {
+  if (!game.user.isGM) return;
+  state.history = (game.settings.get(MODULE_ID, "history") ?? []).map((e) => ({ ...e }));
+  connection.connect();
+});

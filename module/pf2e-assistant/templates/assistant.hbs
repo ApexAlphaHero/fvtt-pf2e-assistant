@@ -1,0 +1,29 @@
+<div class="pf2e-assistant-body">
+    <header class="pf2e-assistant-status {{statusClass}}">
+        <span class="dot"></span>
+        <span class="text">{{statusText}}</span>
+        {{#if canReconnect}}
+        <button type="button" class="icon" data-action="reconnect" data-tooltip="{{localize 'PF2EAI.Reconnect'}}">
+            <i class="fa-solid fa-plug"></i>
+        </button>
+        {{/if}}
+        <button type="button" class="icon" data-action="newChat" data-tooltip="{{localize 'PF2EAI.NewChat'}}">
+            <i class="fa-solid fa-file-circle-plus"></i>
+        </button>
+    </header>
+
+    <div class="pf2e-assistant-log"></div>
+
+    <div class="pf2e-assistant-input">
+        <textarea name="prompt" rows="3" placeholder="{{localize 'PF2EAI.Placeholder'}}" {{#unless connected}}disabled{{/unless}}></textarea>
+        <div class="buttons">
+            {{#if busy}}
+            <button type="button" data-action="stop"><i class="fa-solid fa-stop"></i> {{localize "PF2EAI.Stop"}}</button>
+            {{else}}
+            <button type="button" data-action="send" {{#unless connected}}disabled{{/unless}}>
+                <i class="fa-solid fa-paper-plane"></i> {{localize "PF2EAI.Send"}}
+            </button>
+            {{/if}}
+        </div>
+    </div>
+</div>

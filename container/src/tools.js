@@ -116,7 +116,7 @@ export const TOOLS = [
         .string()
         .describe("perception, fortitude, reflex, will, or a skill slug"),
       dc: z.number().int().optional(),
-      secret: z.boolean().optional().describe("Blind GM roll"),
+      secret: z.boolean().optional().describe("Blind GM roll (default true); false posts it publicly"),
     },
   },
   {
