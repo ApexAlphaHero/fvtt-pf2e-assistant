@@ -1,0 +1,319 @@
+// pf2e-assistant bridge.
+//
+// One GM browser connects over a WebSocket (/ws). Each chat message from it
+// starts a headless Claude Code run (`claude -p`, stream-json); the run's
+// events stream back to the browser. Claude Code reaches Foundry through the
+// MCP server in mcp.js, whose tool calls come back here on /internal/call and
+// are relayed to the browser, which executes them and answers.
+import { spawn } from "node:child_process";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+
+const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PORT = Number(process.env.PORT ?? 8765);
+const BRIDGE_TOKEN = process.env.BRIDGE_TOKEN ?? "";
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL ?? "";
+const WORKDIR = process.env.WORKDIR ?? "/workspace";
+const TOOL_TIMEOUT_MS = Number(process.env.TOOL_TIMEOUT_MS ?? 30000);
+const MCP_CONFIG = process.env.MCP_CONFIG_PATH ?? "/tmp/pf2e-assistant-mcp.json";
+
+if (BRIDGE_TOKEN.length < 16) {
+  console.error("BRIDGE_TOKEN must be set to a random string of at least 16 characters.");
+  process.exit(1);
+}
+
+// Token the MCP subprocess uses to call back into this server. Fresh per start.
+const INTERNAL_TOKEN = randomBytes(24).toString("hex");
+
+writeFileSync(
+  MCP_CONFIG,
+  JSON.stringify({
+    mcpServers: {
+      foundry: {
+        command: process.execPath,
+        args: [path.join(APP_DIR, "src", "mcp.js")],
+        env: {
+          BRIDGE_INTERNAL_URL: `http://127.0.0.1:${PORT}`,
+          BRIDGE_INTERNAL_TOKEN: INTERNAL_TOKEN,
+        },
+      },
+    },
+  }),
+  { mode: 0o600 }
+);
+
+function tokenMatches(given, expected) {
+  const a = Buffer.from(String(given ?? ""));
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** The connected GM browser, if any. */
+let gm = null;
+/** The running Claude Code process, if any. */
+let run = null;
+/** Tool calls waiting for the browser: id -> {resolve, timer}. */
+const pending = new Map();
+
+function send(ws, msg) {
+  if (ws && ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+}
+
+function failPending(reason) {
+  for (const [id, p] of pending) {
+    clearTimeout(p.timer);
+    p.resolve({ ok: false, error: reason });
+    pending.delete(id);
+  }
+}
+
+// ---------------------------------------------------------------- Claude runs
+
+function claudeArgs(sessionId) {
+  const args = [
+    "-p",
+    "--output-format", "stream-json",
+    "--verbose",
+    "--include-partial-messages",
+    "--mcp-config", MCP_CONFIG,
+    "--strict-mcp-config",
+    // Built-in tools: only skills and read-only file access (for skill files).
+    "--tools", "Skill,Read,Glob,Grep",
+    "--allowedTools", "mcp__foundry", "Skill", "Read", "Glob", "Grep",
+    // Anything not allowed above is denied instead of prompting.
+    "--permission-mode", "dontAsk",
+    "--append-system-prompt-file", path.join(APP_DIR, "system-prompt.md"),
+  ];
+  if (CLAUDE_MODEL) args.push("--model", CLAUDE_MODEL);
+  if (sessionId) args.push("--resume", sessionId);
+  return args;
+}
+
+function startRun(ws, text, sessionId) {
+  if (run?.answered) {
+    // The previous run has sent its answer but the process is still exiting
+    // (saving the session). Start as soon as it is gone.
+    run.once("close", () => startRun(ws, text, sessionId));
+    return;
+  }
+  if (run) {
+    send(ws, { type: "error", message: "Claude is still answering the previous message." });
+    return;
+  }
+  const child = spawn("claude", claudeArgs(sessionId), {
+    cwd: WORKDIR,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  run = child;
+  child.stdin.end(text);
+
+  let buffer = "";
+  let stderr = "";
+  let gotResult = false;
+
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    let nl;
+    while ((nl = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (msg.type === "result") {
+        gotResult = true;
+        child.answered = true;
+      }
+      relayEvent(ws, msg);
+    }
+  });
+  child.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-4000);
+  });
+  child.on("close", (code, signal) => {
+    run = null;
+    if (signal) send(ws, { type: "done", cancelled: true });
+    else if (!gotResult) {
+      send(ws, {
+        type: "error",
+        message: `Claude Code exited (${code}) without an answer. ${stderr.trim()}`.trim(),
+      });
+    }
+  });
+  child.on("error", (err) => {
+    run = null;
+    send(ws, { type: "error", message: `Could not start Claude Code: ${err.message}` });
+  });
+}
+
+/** Translate one stream-json line from Claude Code into a browser event. */
+function relayEvent(ws, msg) {
+  switch (msg.type) {
+    case "system":
+      if (msg.subtype === "init") send(ws, { type: "session", sessionId: msg.session_id });
+      break;
+    case "stream_event": {
+      const ev = msg.event;
+      if (ev?.type === "content_block_delta" && ev.delta?.type === "text_delta") {
+        send(ws, { type: "text", delta: ev.delta.text });
+      }
+      break;
+    }
+    case "assistant":
+      for (const block of msg.message?.content ?? []) {
+        if (block.type === "tool_use") {
+          send(ws, { type: "tool", name: block.name, input: block.input });
+        }
+      }
+      // A full assistant message ends one text block; start a new paragraph.
+      send(ws, { type: "textEnd" });
+      break;
+    case "result":
+      send(ws, {
+        type: "done",
+        sessionId: msg.session_id,
+        isError: Boolean(msg.is_error),
+        result: msg.is_error ? msg.result : undefined,
+        costUsd: msg.total_cost_usd,
+        durationMs: msg.duration_ms,
+      });
+      break;
+  }
+}
+
+// ---------------------------------------------------------------- HTTP
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (c) => {
+      data += c;
+      if (data.length > 1_000_000) req.destroy();
+    });
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(data || "{}"));
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+}
+
+function reply(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/health") {
+    return reply(res, 200, { ok: true, gmConnected: Boolean(gm), busy: Boolean(run && !run.answered) });
+  }
+
+  if (req.method === "POST" && req.url === "/internal/call") {
+    // Loopback only, and only the MCP subprocess knows the token.
+    const remote = req.socket.remoteAddress;
+    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(remote)) {
+      return reply(res, 403, { ok: false, error: "forbidden" });
+    }
+    if (!tokenMatches(req.headers["x-internal-token"], INTERNAL_TOKEN)) {
+      return reply(res, 403, { ok: false, error: "forbidden" });
+    }
+    let body;
+    try {
+      body = await readJson(req);
+    } catch {
+      return reply(res, 400, { ok: false, error: "bad json" });
+    }
+    if (!gm) {
+      return reply(res, 200, {
+        ok: false,
+        error: "No GM browser is connected to the assistant, so Foundry cannot be reached.",
+      });
+    }
+    const id = randomUUID();
+    const answer = await new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        resolve({ ok: false, error: `Foundry did not answer within ${TOOL_TIMEOUT_MS / 1000}s.` });
+      }, TOOL_TIMEOUT_MS);
+      pending.set(id, { resolve, timer });
+      send(gm, { type: "toolCall", id, tool: body.tool, args: body.args ?? {} });
+    });
+    return reply(res, 200, answer);
+  }
+
+  reply(res, 404, { ok: false, error: "not found" });
+});
+
+// ---------------------------------------------------------------- WebSocket
+
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4 * 1024 * 1024 });
+
+wss.on("connection", (ws) => {
+  let authed = false;
+  const helloTimer = setTimeout(() => ws.close(4001, "auth timeout"), 10000);
+
+  ws.on("message", (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw);
+    } catch {
+      return;
+    }
+
+    if (!authed) {
+      if (msg.type !== "hello" || !tokenMatches(msg.token, BRIDGE_TOKEN)) {
+        ws.close(4003, "bad token");
+        return;
+      }
+      authed = true;
+      clearTimeout(helloTimer);
+      // Latest GM browser wins; tell the previous one why it lost the link.
+      if (gm && gm !== ws) gm.close(4000, "replaced by another GM browser");
+      gm = ws;
+      console.log(`GM connected: ${msg.user ?? "?"} in world ${msg.world ?? "?"}`);
+      send(ws, { type: "ready", busy: Boolean(run && !run.answered) });
+      return;
+    }
+
+    switch (msg.type) {
+      case "chat":
+        if (typeof msg.text === "string" && msg.text.trim()) {
+          startRun(ws, msg.text, msg.sessionId || null);
+        }
+        break;
+      case "cancel":
+        run?.kill("SIGTERM");
+        break;
+      case "toolResult": {
+        const p = pending.get(msg.id);
+        if (p) {
+          clearTimeout(p.timer);
+          pending.delete(msg.id);
+          p.resolve(msg.ok ? { ok: true, result: msg.result } : { ok: false, error: msg.error });
+        }
+        break;
+      }
+    }
+  });
+
+  ws.on("close", () => {
+    clearTimeout(helloTimer);
+    if (gm === ws) {
+      gm = null;
+      failPending("The GM browser disconnected.");
+      console.log("GM disconnected");
+    }
+  });
+});
+
+server.listen(PORT, () => console.log(`pf2e-assistant bridge listening on :${PORT}`));

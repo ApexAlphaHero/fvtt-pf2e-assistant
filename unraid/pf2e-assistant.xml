@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!--
+  Unraid template for one pf2e-assistant instance (one per Foundry server).
+  Copy to /boot/config/plugins/dockerMan/templates-user/my-pf2e-assistant.xml,
+  then Docker > Add Container > Template: pf2e-assistant.
+  For the second Foundry server, copy it as my-pf2e-assistant2.xml and change
+  Name, the host port, and the appdata path.
+-->
+<Container version="2">
+  <Name>pf2e-assistant</Name>
+  <Repository>pf2e-assistant:latest</Repository>
+  <Registry/>
+  <Network>bridge</Network>
+  <MyIP/>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support/>
+  <Project/>
+  <Overview>Claude Code GM assistant for a Foundry VTT pf2e world. The pf2e-assistant Foundry module connects to it from the GM's browser.</Overview>
+  <Category>Tools:</Category>
+  <WebUI/>
+  <TemplateURL/>
+  <Icon/>
+  <ExtraParams>--user 99:100</ExtraParams>
+  <PostArgs/>
+  <CPUset/>
+  <DateInstalled/>
+  <DonateText/>
+  <DonateLink/>
+  <Requires/>
+  <Config Name="Bridge port" Target="8765" Default="8765" Mode="tcp" Description="Port the Foundry module connects to (through SWAG). Use a different host port for the second instance." Type="Port" Display="always" Required="true" Mask="false">8765</Config>
+  <Config Name="Claude OAuth token" Target="CLAUDE_CODE_OAUTH_TOKEN" Default="" Mode="" Description="Long-lived token from 'claude setup-token' (sk-ant-oat01-...). Bills against that person's Claude subscription. To switch accounts, paste a different token and apply." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Bridge token" Target="BRIDGE_TOKEN" Default="" Mode="" Description="Shared secret the Foundry module must present (32+ random characters). Put the same value in the module's settings." Type="Variable" Display="always" Required="true" Mask="true"/>
+  <Config Name="Model" Target="CLAUDE_MODEL" Default="" Mode="" Description="Optional Claude model or alias (e.g. opus, sonnet). Blank uses Claude Code's default for the account." Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="Config / login data" Target="/config" Default="/mnt/user/appdata/pf2e-assistant" Mode="rw" Description="Claude Code settings and conversation history. Keep it when updating the image." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/pf2e-assistant</Config>
+</Container>
