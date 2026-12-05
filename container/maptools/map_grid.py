@@ -20,11 +20,14 @@ Subcommands (all print one JSON object on stdout):
 
 Plan format (JSON):
   {"rows": ["#####", "#..◣#", ...],
-   "doors": ["L12:E", ...], "secretDoors": [...], "walls": [...]}
+   "doors": ["L12:E", ...], "secretDoors": [...], "walls": [...],
+   "stairs": [{"area": "G13:H13", "run": "E"}, ...]}
 Square symbols: "." floor, "#" solid; a triangle marks the SOLID half of a
 square cut along a diagonal: ◤ solid top-left, ◥ top-right, ◣ bottom-left,
 ◢ bottom-right. Edges are "<square>:<N|E|S|W>", e.g. "L12:E" is the east edge
 of square L12. Columns are lettered A..Z, AA..AZ, ...; rows are numbered from 1.
+Stairs cover a block of squares; "run" is the direction you walk along them
+(N, S, E or W), so the step lines are drawn across that direction.
 """
 import argparse
 import glob
@@ -253,6 +256,8 @@ def classify(img_path, grid):
             for i, k in enumerate("NESW"):
                 tri[r, c, i] = np.median(blk[masks[k]])
     t, band = split_levels(tri.reshape(-1))
+    flat = tri.reshape(-1)
+    lo_med = float(np.median(flat[flat <= t])) if (flat <= t).any() else t / 2
     plan, unsure = [], []
     for r in range(rows):
         line = ""
@@ -286,7 +291,19 @@ def classify(img_path, grid):
             line += sym
         plan.append(line)
     drop_unsupported_diagonals(plan, unsure)
-    return {"cols": cols, "rows": rows, "threshold": round(float(t), 1),
+    sharp = np.asarray(rgb.convert("L").filter(ImageFilter.GaussianBlur(2)), dtype=np.float32)
+    ink = max(6.0, float(lo_med) * 0.45)
+    rgb_a = np.asarray(rgb, dtype=np.float32)
+    level = {}
+    for r in range(rows):
+        for c in range(cols):
+            x0, y0 = int(round(ox + c * px)), int(round(oy + r * py))
+            m = int(size * 0.2)
+            blk = rgb_a[y0 + m:y0 + size - m, x0 + m:x0 + size - m].reshape(-1, 3)
+            med = np.median(blk, axis=0) if len(blk) else np.zeros(3)
+            level[(r, c)] = (float(np.median(tri[r, c])), med / max(1.0, float(med.sum())))
+    walls, edge_notes = find_thin_walls(sharp, plan, px, py, ox, oy, ink, level)
+    return {"cols": cols, "rows": rows, "threshold": round(float(t), 1), "walls": walls, "edgeNotes": edge_notes,
             "unsureBand": [round(float(band[0]), 1), round(float(band[1]), 1)], "plan": plan, "unsure": unsure}
 
 
@@ -294,6 +311,55 @@ def classify(img_path, grid):
 # half are not floor (◣: solid bottom-left, so the squares W and S of it).
 # Pit and shadow corners inside open floor fail this and become floor.
 SUPPORT = {"◤": ((0, -1), (-1, 0)), "◥": ((0, 1), (-1, 0)), "◣": ((0, -1), (1, 0)), "◢": ((0, 1), (1, 0))}
+
+
+def find_thin_walls(sharp, plan, px, py, ox, oy, ink, level):
+    """Thin walls drawn on the line between two floor squares.
+
+    A drawn wall is an ink-dark line (much darker than the map's rock) right
+    on the edge, so look for that core within a few pixels of the edge along
+    each shared edge. Shadows beside pillars are dark but never ink-dark.
+    Mostly inked = wall; inked at both ends with a gap = door or opening."""
+    rows, cols = len(plan), len(plan[0]) if plan else 0
+    band = max(8, int(min(px, py) * 0.11))
+    walls, notes = [], []
+
+    def judge(core, ref, a, b):
+        dark = core < ink
+        n = len(dark)
+        if n == 0:
+            return
+        frac = dark.mean()
+        q = max(1, n // 5)
+        ends = dark[:q].mean() > 0.6 and dark[-q:].mean() > 0.6
+        if ends and 0.25 <= frac < 0.75:
+            notes.append(f"{ref}: wall with a gap - door or opening?")
+            return
+        if frac < 0.75:
+            return
+        # Same colour but much darker on one side = the same floor dropping
+        # away (pit, ledge); its shaded rim is not a wall. Different colours
+        # = two different rooms, so the ink line is a real wall.
+        (la, ca), (lb, cb) = level[a], level[b]
+        lo, hi = sorted((la, lb))
+        if hi > 0 and lo / hi < 0.7 and np.abs(ca - cb).sum() * 100 < 6:
+            notes.append(f"{ref}: level change (pit or ledge rim), not a wall")
+        else:
+            walls.append(ref)
+
+    for r in range(rows):
+        for c in range(cols):
+            if plan[r][c] != FLOOR:
+                continue
+            y0, y1 = int(oy + r * py), int(oy + (r + 1) * py)
+            x0, x1 = int(ox + c * px), int(ox + (c + 1) * px)
+            if c + 1 < cols and plan[r][c + 1] == FLOOR:  # east edge
+                strip = sharp[y0:y1, max(0, x1 - band):x1 + band]
+                judge(strip.min(axis=1), f"{cell_ref(r, c)}:E", (r, c), (r, c + 1))
+            if r + 1 < rows and plan[r + 1][c] == FLOOR:  # south edge
+                strip = sharp[max(0, y1 - band):y1 + band, x0:x1]
+                judge(strip.min(axis=0), f"{cell_ref(r, c)}:S", (r, c), (r + 1, c))
+    return walls, notes
 
 
 def drop_unsupported_diagonals(plan, unsure):
@@ -310,16 +376,72 @@ def drop_unsupported_diagonals(plan, unsure):
                 rr, cc = r + dr, c + dc
                 if 0 <= rr < rows and 0 <= cc < cols and plan[rr][cc] == FLOOR:
                     ok = False
+            # ...and the open side (the opposite two neighbours) must reach floor
+            open_side = [(-dr, -dc) for dr, dc in SUPPORT[sym]]
+            if not any(0 <= r + dr < rows and 0 <= c + dc < cols and plan[r + dr][c + dc] != SOLID
+                       for dr, dc in open_side):
+                ok = False
             if not ok:
                 grid[r][c] = FLOOR
                 ref = cell_ref(r, c)
                 entry = flagged.get(ref)
-                note = f"diagonal {sym} has floor beside its solid half; set to floor"
+                note = f"diagonal {sym} is not a wall corner (floor behind it or no floor in front); set to floor"
                 if entry:
                     entry["guess"], entry["why"] = FLOOR, f"{entry['why']} and {note}"
                 else:
                     unsure.append({"square": ref, "guess": FLOOR, "why": note})
     plan[:] = ["".join(r) for r in grid]
+
+
+def group_areas(cells, rows, cols, pad=1, max_side=8):
+    """Group (r, c) cells into a few square ranges ("K10:P16") for close-ups."""
+    cells = set(cells)
+    areas = []
+    while cells:
+        stack = [cells.pop()]
+        comp = []
+        while stack:
+            r, c = stack.pop()
+            comp.append((r, c))
+            for dr in (-2, -1, 0, 1, 2):
+                for dc in (-2, -1, 0, 1, 2):
+                    n = (r + dr, c + dc)
+                    if n in cells:
+                        cells.remove(n)
+                        stack.append(n)
+        r0 = max(0, min(r for r, _ in comp) - pad)
+        r1 = min(rows - 1, max(r for r, _ in comp) + pad)
+        c0 = max(0, min(c for _, c in comp) - pad)
+        c1 = min(cols - 1, max(c for _, c in comp) + pad)
+        # split big groups into close-up sized tiles
+        for tr in range(r0, r1 + 1, max_side):
+            for tc in range(c0, c1 + 1, max_side):
+                inside = [x for x in comp if tr <= x[0] < tr + max_side and tc <= x[1] < tc + max_side]
+                if inside:
+                    areas.append((f"{cell_ref(tr, tc)}:{cell_ref(min(r1, tr + max_side - 1), min(c1, tc + max_side - 1))}",
+                                  len(inside)))
+    areas.sort(key=lambda a: -a[1])
+    return areas
+
+
+def summarize(res):
+    """Ready-to-build plan plus a short review list (written for a small model)."""
+    rows, cols = res["rows"], res["cols"]
+    doors = [n.split(": ")[0] for n in res["edgeNotes"] if "door" in n]
+    pit_cells = []
+    for n in res["edgeNotes"]:
+        if "level change" in n:
+            sq = n.split(":")[0]
+            pit_cells.append(parse_cell(sq))
+    unsure_cells = [parse_cell(u["square"]) for u in res["unsure"]]
+    review = [{"area": a, "unsureSquares": k} for a, k in group_areas(unsure_cells, rows, cols)]
+    pits = [a for a, _ in group_areas(pit_cells, rows, cols, pad=1, max_side=12)]
+    return {
+        "proposedPlan": {"rows": res["plan"], "walls": res["walls"], "doors": doors, "secretDoors": [], "stairs": []},
+        "review": review,
+        "doorsToCheck": doors,
+        "pitsOrLedges": pits,
+    }
 
 
 # ---------------------------------------------------------------- drawing
@@ -355,6 +477,29 @@ def edge_segment(ref, cell=1.0):
     x, y = c * cell, r * cell
     return {"N": (x, y, x + cell, y), "S": (x, y + cell, x + cell, y + cell),
             "W": (x, y, x, y + cell), "E": (x + cell, y, x + cell, y + cell)}[side], (r, c)
+
+
+def stair_box(st, cell=1.0):
+    """Stairs entry -> Dungeon Draw corners: first step (x1,y1)-(x2,y2), last step (x3,y3)-(x4,y4)."""
+    if not isinstance(st, dict) or "area" not in st:
+        raise ValueError('each stairs entry needs "area", e.g. {"area": "G13:H13", "run": "E"}')
+    run = str(st.get("run", "")).upper()
+    if run not in ("N", "S", "E", "W"):
+        raise ValueError(f"stairs {st.get('area')}: run must be N, S, E or W")
+    a, _, b = str(st["area"]).partition(":")
+    ra, ca = parse_cell(a)
+    rb, cb = parse_cell(b or a)
+    r0, r1 = sorted((ra, rb))
+    c0, c1 = sorted((ca, cb))
+    X0, Y0, X1, Y1 = c0 * cell, r0 * cell, (c1 + 1) * cell, (r1 + 1) * cell
+    if run in ("E", "W"):   # step lines run north-south
+        first, last = ((X0, Y0, X0, Y1), (X1, Y0, X1, Y1))
+    else:                   # step lines run east-west
+        first, last = ((X0, Y0, X1, Y0), (X0, Y1, X1, Y1))
+    if run in ("W", "N"):
+        first, last = last, first
+    return {"x1": first[0], "y1": first[1], "x2": first[2], "y2": first[3],
+            "x3": last[0], "y3": last[1], "x4": last[2], "y4": last[3]}, (r0, c0, r1, c1)
 
 
 def render(work, plan=None, cells=None, unsure=None, out_name="view.jpg", max_w=1500):
@@ -398,6 +543,15 @@ def render(work, plan=None, cells=None, unsure=None, out_name="view.jpg", max_w=
             (x0, y0, x1, y1), _ = edge_segment(ref, 1.0)
             d.line([((x0 - c0) * s, (y0 - r0) * s), ((x1 - c0) * s, (y1 - r0) * s)], fill=col,
                    width=max(3, int(s / 10)))
+    for st in (plan or {}).get("stairs", []):
+        q, _ = stair_box(st, 1.0)
+        n = max(2, int(round(max(abs(q["x3"] - q["x1"]), abs(q["y3"] - q["y1"])) * 3)) + 1)
+        for i in range(n):
+            t = i / (n - 1)
+            ax, ay = q["x1"] + (q["x3"] - q["x1"]) * t, q["y1"] + (q["y3"] - q["y1"]) * t
+            bx, by = q["x2"] + (q["x4"] - q["x2"]) * t, q["y2"] + (q["y4"] - q["y2"]) * t
+            d.line([((ax - c0) * s, (ay - r0) * s), ((bx - c0) * s, (by - r0) * s)], fill=(0, 220, 0, 255),
+                   width=max(2, int(s / 20)))
     label_grid(d, nc, nr, s, c0=c0, r0=r0, fsize=max(12, min(22, int(s / 3))))
     out = os.path.join(work, out_name)
     Image.alpha_composite(crop.convert("RGBA"), ov).convert("RGB").save(out, quality=85)
@@ -429,6 +583,13 @@ def validate_plan(plan, cols, rows):
                 fail(str(e))
             if not (0 <= r < rows and 0 <= c < cols):
                 fail(f"{key}: {ref} is outside the map")
+    for st in plan.get("stairs", []):
+        try:
+            _, (r0, c0, r1, c1) = stair_box(st)
+        except ValueError as e:
+            fail(str(e))
+        if not (0 <= r0 and r1 < rows and 0 <= c0 and c1 < cols):
+            fail(f"stairs {st['area']} is outside the map")
 
 
 def build(work, plan, cell):
@@ -460,6 +621,7 @@ def build(work, plan, cell):
         "wkt": floor.wkt if not floor.is_empty else None,
         "floorArea": round(floor.area / (cell * cell), 1),
         "doors": segs["doors"], "secretDoors": segs["secretDoors"], "interiorWalls": segs["walls"],
+        "stairs": [{k: int(v) for k, v in stair_box(st, cell)[0].items()} for st in plan.get("stairs", [])],
         "preview": preview,
     }
 
@@ -492,9 +654,9 @@ def main():
         gray = np.asarray(Image.open(img_path).convert("L"), dtype=np.float32)
         grid = detect_grid(gray, args.grid)
         res = classify(img_path, grid)
-        meta = {**info, "imageSize": [gray.shape[1], gray.shape[0]], "grid": grid, **res}
+        meta = {**info, "imageSize": [gray.shape[1], gray.shape[0]], "grid": grid, **res, **summarize(res)}
         json.dump(meta, open(os.path.join(args.work, "grid.json"), "w"), ensure_ascii=False)
-        overlay, _ = render(args.work, unsure=res["unsure"], out_name="overlay.jpg")
+        overlay, _ = render(args.work, plan=meta["proposedPlan"], unsure=res["unsure"], out_name="overlay.jpg")
         meta["overlay"] = overlay
         meta["ok"] = True
         print(json.dumps(meta, ensure_ascii=False))

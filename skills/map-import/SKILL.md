@@ -1,70 +1,65 @@
 ---
 name: map-import
-description: Recreate a gridded battle map (a PDF page or image the GM uploaded) as a Foundry scene drawn with Dungeon Draw, with walls, doors and secret doors. Use when the GM asks to import, convert, trace or rebuild a map, Flip-Mat, PDF map or dungeon image as a scene.
+description: Recreate a gridded battle map (a PDF page or image the GM uploaded) as a Foundry scene drawn with Dungeon Draw, with walls, doors, secret doors and stairs. Use when the GM asks to import, convert, trace or rebuild a map, Flip-Mat, PDF map or dungeon image as a scene.
 ---
 
 # Map import
 
 Turns the shape of a printed map into a plain Dungeon Draw scene. The map's
-art is not used: only floor vs. solid, doors and secret doors.
+art is not copied. A script does the detection; your job is to check its
+proposal against the picture and fix mistakes. Follow the steps in order.
 
-## Tools
+## The plan (what you edit)
 
-- `map-analyze {file, page?}`: file is a path in Foundry's data folder (the
-  chat upload gives it). Returns `map` (the id for later calls), the size in
-  squares, a text `plan`, the `unsure` squares and an `overlay` image path.
-- `map-view {map, cells?, plan?}`: labelled image of the whole map or a block
-  of squares (e.g. `K10:P16`), optionally with a plan drawn on it.
-- `map-build {map, plan}`: validates the plan, saves the geometry, returns
-  counts and a `preview` image path. Changes nothing in Foundry.
-- `map-create-scene {map, name, reason}`: creates the scene (GM approves).
-- Look at every image path with **Read**.
+`map-analyze` returns `proposedPlan`. Change it and pass it to `map-build`.
 
-## Plan format
-
-`rows`: one string per map row, one symbol per square.
-
-| symbol | meaning |
-|---|---|
-| `.` | floor |
-| `#` | solid (rock, outside, inside thick walls) |
-| `◤ ◥ ◣ ◢` | square cut along a diagonal; the triangle shows the **solid** half (◣ = solid bottom-left, floor top-right) |
-
-Edges: `"<square>:<N|E|S|W>"`, e.g. `"L12:E"` is the east edge of L12. Columns
-are A..Z then AA, AB...; rows count from 1. A door two squares wide is two
-edges. `doors`, `secretDoors`, and `walls` (thin walls drawn on square edges,
-for maps whose walls are lines between floor squares).
+- `rows`: one string per map row, one symbol per square:
+  - `.` floor
+  - `#` solid (rock, outside the map)
+  - `◤` `◥` `◣` `◢` diagonal wall corner; the triangle is the **solid** half
+- Edges are written `SQUARE:SIDE`, side = N, E, S or W. `"L12:E"` = east side of L12.
+- `walls`: thin walls on edges (black lines between two floor areas).
+- `doors`: doors on edges. A double door = two edges.
+- `secretDoors`: same, for doors marked with an S.
+- `stairs`: `{"area": "H13:H14", "run": "N"}`. `area` = the stair squares,
+  `run` = the direction you walk up or down them (N, S, E or W). The step lines
+  on the map run **across** that direction.
+- Columns: A..Z, then AA, AB... Rows count from 1 at the top.
 
 ## Steps
 
-1. Ask which page and what scene name, unless the GM said. A Paizo Flip-Mat
-   PDF usually has one map per page.
-2. `map-analyze`, then Read the overlay. Red = solid in the draft, orange boxes =
-   unsure.
-3. Decide every unsure square: use `map-view` close-ups (about 8×8 squares
-   each) rather than guessing from the full overlay. Treat as **floor**:
-   sunken pits, raised daises, rubble, furniture, pillars smaller than a
-   square, water, stairs. Treat as **solid**: rock, the dark outside area,
-   pillars filling a whole square. Only real 45° wall corners get triangles;
-   a triangle at a pit or shadow edge is usually floor.
-4. Find doors in close-ups: bars, gaps or door art across a corridor or room
-   opening, usually on a square edge. An "S" across a wall is a secret door.
-   Record the edge between the floor square and the wall it closes.
-5. If the walls are thin lines between floor squares (buildings, temples)
-   rather than solid areas, use `walls` edges for them.
-6. `map-build` with the corrected plan, Read the preview, and compare it with
-   the overlay. Fix and rebuild until it matches.
-7. Show the GM the preview path's result in words: size, rooms, door and
-   secret-door count, and anything you were unsure of. Offer the text plan if
-   they want to correct squares themselves.
-8. On the GM's go-ahead, `map-create-scene`. If Dungeon Draw is not active,
-   tell the GM to enable it in Manage Modules; do not try to enable it.
+1. **Ask** which page and what scene name, if the GM did not say.
+2. **Analyze**: call `map-analyze` with the file and page. Read the `overlay`
+   image. Colours: red = solid, yellow = wall, blue = door, orange box = unsure.
+3. **Review each area** in `review` (one at a time):
+   - call `map-view` with `cells` = that area and `plan` = your current plan;
+   - Read the image and compare red areas with the map:
+     - stairs, pits, rubble, statues, furniture, water, small pillars = **floor** (`.`);
+     - dark rock and the dark area outside rooms = **solid** (`#`);
+   - fix the squares in `rows`.
+4. **Doors**: for each edge in `doorsToCheck`, look in a close-up. Keep it if
+   there is a door (a bar or panel across the opening). Remove it if not.
+   Add doors the script missed, especially at corridor ends.
+   An "S" drawn on a wall = `secretDoors`.
+5. **Stairs**: look for rows of parallel step lines. Make those squares floor
+   and add a `stairs` entry for each staircase.
+6. **Build**: call `map-build` with the plan. If it reports an error, fix the
+   plan and call it again. Read the `preview` image and compare it with the
+   overlay. Fix and rebuild until rooms, corridors, doors and stairs match.
+7. **Report** to the GM in a few lines: size, number of doors, secret doors and
+   stairs, the `pitsOrLedges` areas (not drawn), and anything you were unsure of.
+   Ask whether to create the scene.
+8. **Create**: when the GM agrees, call `map-create-scene` with the map id, a
+   scene name and a one-sentence reason. If it says Dungeon Draw is not
+   active, tell the GM to enable it in Manage Modules. Do not try to enable it.
 
-## Notes
+## Rules
 
-- Default scene grid is 150 px per square (the GM's standard); a Flip-Mat
-  square is 1 inch = 150 px at the PDF's 150 dpi, so the map maps 1:1.
-- Walls come from Dungeon Draw. Editing them by hand is lost on the next
-  Dungeon Draw change; edit the drawing instead (see the dungeon-draw skill).
-- Stairs, statues and features are not drawn. Mention notable ones so the GM
-  can add them with Dungeon Draw's tools.
+- Never guess from the full overlay alone; use `map-view` close-ups.
+- Keep every row the same length as the map width (map-build checks).
+- Pits and ledges are floor; do not add walls around them.
+- Map logos and titles in a corner are solid.
+- New scenes use a 150 px grid. A Flip-Mat PDF square is 150 px, so sizes match.
+- Walls come from Dungeon Draw. Hand edits to them are lost on the next
+  Dungeon Draw change; tell the GM to edit the drawing instead.
+- If the map looks rotated wrongly, call `map-analyze` again with `rotate`.

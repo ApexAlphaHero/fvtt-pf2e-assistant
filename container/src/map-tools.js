@@ -60,6 +60,13 @@ const planSchema = z.object({
   doors: z.array(z.string()).optional().describe('Door edges, e.g. ["L12:E", "N16:S"]'),
   secretDoors: z.array(z.string()).optional().describe("Secret door edges"),
   walls: z.array(z.string()).optional().describe("Thin walls on square edges (interior walls)"),
+  stairs: z
+    .array(z.object({
+      area: z.string().describe('Block of squares, e.g. "G13:H13"'),
+      run: z.enum(["N", "S", "E", "W"]).describe("Direction you walk along the stairs"),
+    }))
+    .optional()
+    .describe("Stairs, drawn by Dungeon Draw (no walls)"),
 });
 
 function savePlan(dir, plan) {
@@ -72,7 +79,7 @@ export const LOCAL_TOOLS = [
   {
     name: "map-analyze",
     description:
-      "Start a map import: read a gridded battle map (PDF page or image in Foundry's data folder), detect its printed grid, and classify every square. Returns the map id, size in squares, a text plan (. floor, # solid, ◤◥◣◢ = square cut on a diagonal, the triangle marks the SOLID half), the squares it is unsure about, and the path of a labelled overlay image (red = solid, orange box = unsure) to look at with Read.",
+      "Start a map import: read a gridded battle map (PDF page or image in Foundry's data folder), detect its grid and propose a plan. Returns the map id, a proposedPlan ready for map-build (rows of squares, thin walls, proposed doors), review areas to check with map-view, doorsToCheck, pitsOrLedges, and an overlay image path (red = solid, yellow = wall, blue = door, orange box = unsure) to look at with Read.",
     input: {
       file: z.string().describe('Path inside Foundry\'s data folder, e.g. "pf2e-assistant/maps/dungeon.pdf"'),
       page: z.number().int().min(1).optional().describe("PDF page (default 1)"),
@@ -93,21 +100,21 @@ export const LOCAL_TOOLS = [
         source: file,
         pages: out.pages,
         page: out.page,
-        imageSize: out.imageSize,
         orientation: out.rotated ? `turned ${out.rotated}° clockwise` : "as the page shows it",
         squares: { cols: out.cols, rows: out.rows },
-        grid: out.grid,
-        plan: out.plan,
-        unsure: out.unsure.map((u) => `${u.square}${u.guess}`),
         overlay: out.overlay,
-        next: "Read the overlay, check unsure squares and doors with map-view close-ups, then map-build with the corrected plan.",
+        proposedPlan: out.proposedPlan,
+        review: out.review,
+        doorsToCheck: out.doorsToCheck,
+        pitsOrLedges: out.pitsOrLedges,
+        next: "Follow the map-import skill: Read the overlay, map-view each review area, fix proposedPlan, then map-build.",
       };
     },
   },
   {
     name: "map-view",
     description:
-      "Render a labelled image of an analysed map for checking: the whole map or a block of squares (e.g. K10:P16) at full detail. With a plan, draws its solid areas (red), doors (blue), secret doors (magenta) and walls (yellow). Returns the image path to look at with Read.",
+      "Render a labelled image of an analysed map for checking: the whole map or a block of squares (e.g. K10:P16) at full detail. With a plan, draws its solid areas (red), doors (blue), secret doors (magenta), walls (yellow) and stairs (green). Returns the image path to look at with Read.",
     input: {
       map: z.string().describe("Map id from map-analyze"),
       cells: z.string().optional().describe('Square range like "K10:P16"; omit for the whole map'),
@@ -142,6 +149,7 @@ export const LOCAL_TOOLS = [
         doors: out.doors.length,
         secretDoors: out.secretDoors.length,
         walls: out.interiorWalls.length,
+        stairs: out.stairs.length,
         preview: out.preview,
       };
     },
@@ -166,6 +174,7 @@ export const LOCAL_TOOLS = [
         name, reason,
         width: b.width, height: b.height, gridSize: b.cellSize,
         wkt: b.wkt, doors: b.doors, secretDoors: b.secretDoors, interiorWalls: b.interiorWalls,
+        stairs: b.stairs ?? [],
       };
     },
   },

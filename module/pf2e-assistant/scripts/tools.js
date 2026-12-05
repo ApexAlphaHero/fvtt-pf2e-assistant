@@ -698,7 +698,7 @@ const HANDLERS = {
    * the map's top-left corner and are shifted by the scene padding here.
    */
   "build-dungeon-scene": async (args, ctx) => {
-    const { name, reason, width, height, gridSize, wkt, doors = [], secretDoors = [], interiorWalls = [] } = args;
+    const { name, reason, width, height, gridSize, wkt, doors = [], secretDoors = [], interiorWalls = [], stairs = [] } = args;
     if (!game.modules.get("dungeon-draw")?.active) {
       throw new Error("The Dungeon Draw module is not active in this world. Ask the GM to enable it, then retry.");
     }
@@ -711,6 +711,7 @@ const HANDLERS = {
       doors: doors.length,
       secretDoors: secretDoors.length,
       walls: interiorWalls.length,
+      stairs: stairs.length,
     };
     if (!(await confirmChange("Create a Dungeon Draw scene", reason, summary, ctx.timeoutMs))) throw denied();
 
@@ -744,7 +745,10 @@ const HANDLERS = {
       interiorWallShapes: [],
       invisibleWalls: [],
       invisibleWallShapes: [],
-      stairs: [],
+      stairs: stairs.map((q) => ({
+        x1: q.x1 + dx, y1: q.y1 + dy, x2: q.x2 + dx, y2: q.y2 + dy,
+        x3: q.x3 + dx, y3: q.y3 + dy, x4: q.x4 + dx, y4: q.y4 + dy,
+      })),
       windows: [],
       config: {},
     };
