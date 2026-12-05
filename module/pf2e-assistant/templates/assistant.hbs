@@ -15,8 +15,21 @@
     <div class="pf2e-assistant-log"></div>
 
     <div class="pf2e-assistant-input">
+        {{#if attachments.length}}
+        <div class="attachments">
+            {{#each attachments}}
+            <span class="attachment"><i class="fa-solid fa-file"></i> {{this.name}}
+                <a data-action="removeAttachment" data-index="{{@index}}" data-tooltip="{{localize 'PF2EAI.RemoveAttachment'}}"><i class="fa-solid fa-xmark"></i></a>
+            </span>
+            {{/each}}
+        </div>
+        {{/if}}
         <textarea name="prompt" rows="3" placeholder="{{localize 'PF2EAI.Placeholder'}}" {{#unless connected}}disabled{{/unless}}></textarea>
         <div class="buttons">
+            <button type="button" class="attach" data-action="attach" data-tooltip="{{localize 'PF2EAI.Attach'}}" {{#unless connected}}disabled{{/unless}}>
+                <i class="fa-solid fa-paperclip"></i>
+            </button>
+            <input type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg,.webp" hidden>
             {{#if busy}}
             <button type="button" data-action="stop"><i class="fa-solid fa-stop"></i> {{localize "PF2EAI.Stop"}}</button>
             {{else}}

@@ -21,5 +21,9 @@
   "PF2EAI.Settings.ConfirmChanges.Hint": "Show an Allow/Deny dialog before Claude creates, updates or deletes documents, changes settings, or runs module commands. Chat posts, rolls and conditions never ask. Strongly recommended: text in journals and compendiums could try to steer Claude.",
   "PF2EAI.Settings.BridgeToken.Generate": "Generate",
   "PF2EAI.Settings.BridgeToken.Copied": "New bridge token generated and copied. Paste it into the container's Bridge token in Unraid, then click Save here.",
-  "PF2EAI.Settings.BridgeToken.Generated": "New bridge token generated. Copy it into the container's Bridge token in Unraid, then click Save here."
+  "PF2EAI.Settings.BridgeToken.Generated": "New bridge token generated. Copy it into the container's Bridge token in Unraid, then click Save here.",
+  "PF2EAI.Attach": "Attach a map (PDF or image)",
+  "PF2EAI.AttachTypes": "Attach a PDF or an image (PNG, JPG, WebP).",
+  "PF2EAI.AttachFailed": "Upload failed",
+  "PF2EAI.RemoveAttachment": "Remove"
 }

@@ -120,3 +120,16 @@
 
 /* Generate button beside the bridge token setting */
 .pf2e-assistant-generate { flex: 0 0 auto; width: auto; white-space: nowrap; }
+
+/* Attachments */
+.pf2e-assistant .pf2e-assistant-input .attachments { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.pf2e-assistant .pf2e-assistant-input .attachment {
+    font-size: var(--font-size-12, 12px);
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    background: rgba(80, 120, 200, 0.18);
+    border: 1px solid rgba(80, 120, 200, 0.35);
+}
+.pf2e-assistant .pf2e-assistant-input .attachment a { margin-left: 0.25rem; cursor: pointer; }
+.pf2e-assistant .pf2e-assistant-input .buttons { gap: 0.35rem; }
+.pf2e-assistant .pf2e-assistant-input .buttons button.attach { flex: 0 0 auto; width: 2.5rem; }

@@ -23,7 +23,31 @@ const state = {
   history: [],
   busy: false,
   draft: "",
+  /** Files uploaded for the next message: {name, path}. */
+  attachments: [],
 };
+
+const UPLOAD_DIR = `${MODULE_ID}/maps`;
+const UPLOAD_TYPES = /\.(pdf|png|jpe?g|webp)$/i;
+
+/** Upload a file to Foundry's data folder for the assistant to read. */
+async function uploadAttachment(file) {
+  if (!UPLOAD_TYPES.test(file.name)) {
+    ui.notifications.warn(game.i18n.localize("PF2EAI.AttachTypes"));
+    return;
+  }
+  const FP = foundry.applications.apps.FilePicker.implementation;
+  try {
+    await FP.createDirectory("data", MODULE_ID).catch(() => {});
+    await FP.createDirectory("data", UPLOAD_DIR).catch(() => {});
+    const res = await FP.upload("data", UPLOAD_DIR, file, {}, { notify: false });
+    if (!res?.path) return;
+    state.attachments.push({ name: file.name, path: decodeURIComponent(res.path) });
+    tab()?.render();
+  } catch (err) {
+    ui.notifications.error(`${game.i18n.localize("PF2EAI.AttachFailed")}: ${err.message ?? err}`);
+  }
+}
 
 function saveHistory() {
   state.history = state.history.slice(-MAX_HISTORY);
@@ -150,6 +174,8 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       send: AssistantTab.#onSend,
       stop: AssistantTab.#onStop,
       newChat: AssistantTab.#onNewChat,
+      attach: AssistantTab.#onAttach,
+      removeAttachment: AssistantTab.#onRemoveAttachment,
       reconnect: AssistantTab.#onReconnect,
     },
   };
@@ -165,6 +191,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     const status = connection.status;
     return Object.assign(context, {
       busy: state.busy,
+      attachments: state.attachments,
       connected: status === "connected",
       statusText: game.i18n.localize(`PF2EAI.Status.${status}`),
       statusClass: STATUS_CLASS[status] ?? "pending",
@@ -186,6 +213,22 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       }
     });
     if (!state.busy) input.focus();
+
+    const picker = this.element.querySelector("input[name=attachment]");
+    picker?.addEventListener("change", async () => {
+      for (const file of picker.files) await uploadAttachment(file);
+      picker.value = "";
+    });
+    const body = this.element.querySelector(".pf2e-assistant-body");
+    body?.addEventListener("dragover", (event) => {
+      if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
+    });
+    body?.addEventListener("drop", async (event) => {
+      if (!event.dataTransfer?.files?.length) return;
+      event.preventDefault();
+      event.stopPropagation();
+      for (const file of event.dataTransfer.files) await uploadAttachment(file);
+    });
   }
 
   /** Rebuild the message list from state. */
@@ -227,8 +270,12 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   }
 
   #send() {
-    const text = state.draft.trim();
-    if (!text || state.busy) return;
+    let text = state.draft.trim();
+    if ((!text && !state.attachments.length) || state.busy) return;
+    if (state.attachments.length) {
+      const files = state.attachments.map((a) => `- ${a.path}`).join("\n");
+      text = `${text || "I've attached a file."}\n\nAttached (in Foundry's data folder):\n${files}`;
+    }
     const sessionId = game.settings.get(MODULE_ID, "sessionId");
     if (!connection.chat(text, sessionId)) {
       ui.notifications.warn(game.i18n.localize(`PF2EAI.Status.${connection.status}`));
@@ -236,6 +283,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     }
     state.history.push({ role: "user", text });
     state.draft = "";
+    state.attachments = [];
     state.busy = true;
     saveHistory();
     this.render();
@@ -243,6 +291,15 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
 
   static #onSend() {
     this.#send();
+  }
+
+  static #onAttach() {
+    this.element.querySelector("input[name=attachment]")?.click();
+  }
+
+  static #onRemoveAttachment(event, target) {
+    state.attachments.splice(Number(target.dataset.index), 1);
+    this.render();
   }
 
   static #onStop() {
