@@ -155,7 +155,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   };
 
   static PARTS = {
-    body: { template: `modules/${MODULE_ID}/templates/assistant.hbs`, root: true },
+    body: { template: `modules/${MODULE_ID}/templates/assistant.hbs` },
   };
 
   #frame = null;

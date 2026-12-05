@@ -1,14 +1,17 @@
-.pf2e-assistant {
+/* The tab is stretched by #sidebar-content (a flex column); keep it and its
+   children from growing past the sidebar so only the log scrolls. */
+#sidebar-content .pf2e-assistant.tab.active,
+.pf2e-assistant.sidebar-popout {
     display: flex;
     flex-direction: column;
-    height: 100%;
-    overflow: hidden;
     min-height: 0;
+    overflow: hidden;
 }
 .pf2e-assistant .pf2e-assistant-body {
     display: flex;
     flex-direction: column;
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    height: 0;
     min-height: 0;
     box-sizing: border-box;
     gap: 0.5rem;
@@ -33,6 +36,7 @@
 
 .pf2e-assistant .pf2e-assistant-log {
     flex: 1 1 0;
+    height: 0;
     min-height: 0;
     overflow-y: scroll;
     scrollbar-width: thin;
