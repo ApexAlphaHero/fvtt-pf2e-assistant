@@ -1,7 +1,15 @@
+.pf2e-assistant {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+}
 .pf2e-assistant .pf2e-assistant-body {
     display: flex;
     flex-direction: column;
-    height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    box-sizing: border-box;
     gap: 0.5rem;
     padding: 0.5rem;
 }
@@ -24,6 +32,7 @@
 
 .pf2e-assistant .pf2e-assistant-log {
     flex: 1 1 auto;
+    min-height: 0;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -82,7 +91,9 @@
     gap: 0.35rem;
 }
 .pf2e-assistant .pf2e-assistant-input textarea {
-    resize: vertical;
+    resize: none;
+    box-sizing: border-box;
+    min-height: 4.5em;
     width: 100%;
     font-family: inherit;
 }
