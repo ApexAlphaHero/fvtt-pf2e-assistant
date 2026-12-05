@@ -2,6 +2,13 @@
 # Build from the repo root:  docker build -t pf2e-assistant .
 FROM node:22-bookworm-slim
 
+# Map import: PDF extraction (poppler) and image analysis (numpy, Pillow,
+# shapely) for container/maptools/map_grid.py.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils python3 python3-numpy \
+      python3-pil python3-shapely fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+
 ARG CLAUDE_CODE_VERSION=latest
 RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
  && npm cache clean --force
@@ -10,6 +17,7 @@ WORKDIR /app
 COPY container/package.json container/package-lock.json* ./
 RUN npm install --omit=dev && npm cache clean --force
 COPY container/src ./src
+COPY container/maptools ./maptools
 COPY container/system-prompt.md ./
 
 # Claude Code's working directory. Skills ship as project skills here.
@@ -24,6 +32,8 @@ ENV CLAUDE_CONFIG_DIR=/config \
     WORKDIR=/workspace \
     PORT=8765 \
     MCP_TOOL_TIMEOUT=330000 \
+    FOUNDRY_DATA=/foundry-data \
+    MAPS_DIR=/config/maps \
     NODE_ENV=production
 VOLUME /config
 

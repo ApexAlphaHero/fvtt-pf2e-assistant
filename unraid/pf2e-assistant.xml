@@ -33,4 +33,5 @@
   <Config Name="Bridge token" Target="BRIDGE_TOKEN" Default="" Mode="" Description="Shared secret the Foundry module must present (32+ random characters). Put the same value in the module's settings." Type="Variable" Display="always" Required="true" Mask="true"/>
   <Config Name="Model" Target="CLAUDE_MODEL" Default="" Mode="" Description="Optional Claude model or alias (e.g. opus, sonnet). Blank uses Claude Code's default for the account." Type="Variable" Display="always" Required="false" Mask="false"/>
   <Config Name="Config / login data" Target="/config" Default="/mnt/user/appdata/pf2e-assistant" Mode="rw" Description="Claude Code settings and conversation history. Keep it when updating the image." Type="Path" Display="advanced" Required="true" Mask="false">/mnt/user/appdata/pf2e-assistant</Config>
+  <Config Name="Foundry data (read-only)" Target="/foundry-data" Default="/mnt/user/appdata/FoundryVTT/Data" Mode="ro" Description="The matching Foundry server's Data folder, read-only. Lets the assistant read maps you upload for map import." Type="Path" Display="always" Required="false" Mask="false">/mnt/user/appdata/FoundryVTT/Data</Config>
 </Container>

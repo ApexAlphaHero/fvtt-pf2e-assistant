@@ -321,6 +321,30 @@ Hooks.once("init", () => {
   Object.assign(tabs, reordered);
 });
 
+// "Generate" button next to the bridge token field in Configure Settings.
+Hooks.on("renderSettingsConfig", (app, html) => {
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  const input = root?.querySelector(`input[name="${MODULE_ID}.bridgeToken"]`);
+  if (!input || input.parentElement.querySelector(".pf2e-assistant-generate")) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "pf2e-assistant-generate";
+  button.innerHTML = `<i class="fa-solid fa-dice"></i> `;
+  button.append(game.i18n.localize("PF2EAI.Settings.BridgeToken.Generate"));
+  button.addEventListener("click", async () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(24));
+    input.value = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    try {
+      await navigator.clipboard.writeText(input.value);
+      ui.notifications.info(game.i18n.localize("PF2EAI.Settings.BridgeToken.Copied"));
+    } catch {
+      ui.notifications.info(game.i18n.localize("PF2EAI.Settings.BridgeToken.Generated"));
+    }
+  });
+  input.after(button);
+});
+
 Hooks.once("ready", () => {
   if (!game.user.isGM) return;
   state.history = (game.settings.get(MODULE_ID, "history") ?? []).map((e) => ({ ...e }));

@@ -8,4 +8,6 @@ Creating, updating or deleting documents, changing settings and running module c
 
 When a question involves an installed Foundry module, check whether a skill covers it and load it before answering. If `list-module-commands` offers a command for what you need, prefer it over hand-editing that module's flags.
 
+New scenes use a 150 px grid (5 ft squares) unless the GM says otherwise. To rebuild an uploaded or PDF map as a scene, load the map-import skill.
+
 Keep answers short and table-ready: the GM is usually mid-session. Use plain Markdown.

@@ -7,7 +7,7 @@
 // are relayed to the browser, which executes them and answers.
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +22,13 @@ const TOOL_TIMEOUT_MS = Number(process.env.TOOL_TIMEOUT_MS ?? 30000);
 // Tools that wait for the GM to click Allow/Deny in Foundry.
 const CONFIRM_TIMEOUT_MS = Number(process.env.CONFIRM_TIMEOUT_MS ?? 300000);
 const MCP_CONFIG = process.env.MCP_CONFIG_PATH ?? "/tmp/pf2e-assistant-mcp.json";
+// Map-import working files (extracted maps, overlays) that Claude may Read.
+const MAPS_DIR = process.env.MAPS_DIR ?? "/config/maps";
+try {
+  mkdirSync(MAPS_DIR, { recursive: true });
+} catch (err) {
+  console.warn(`Cannot create ${MAPS_DIR}: ${err.message}`);
+}
 
 if (BRIDGE_TOKEN.length < 16) {
   console.error("BRIDGE_TOKEN must be set to a random string of at least 16 characters.");
@@ -89,6 +96,8 @@ function claudeArgs(sessionId) {
     // Anything not allowed above is denied instead of prompting.
     "--permission-mode", "dontAsk",
     "--append-system-prompt-file", path.join(APP_DIR, "system-prompt.md"),
+    // Let Read open map-import overlays outside the working directory.
+    "--add-dir", MAPS_DIR,
   ];
   if (CLAUDE_MODEL) args.push("--model", CLAUDE_MODEL);
   if (sessionId) args.push("--resume", sessionId);

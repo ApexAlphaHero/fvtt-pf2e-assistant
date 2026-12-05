@@ -690,6 +690,80 @@ const HANDLERS = {
     }
     return def.run(args);
   },
+
+  /**
+   * Map import, last step (called by the container's map-create-scene): make a
+   * gridded scene, open it, and load the floor shape and doors into Dungeon
+   * Draw, whose own save then builds the walls. Coordinates arrive relative to
+   * the map's top-left corner and are shifted by the scene padding here.
+   */
+  "build-dungeon-scene": async (args, ctx) => {
+    const { name, reason, width, height, gridSize, wkt, doors = [], secretDoors = [], interiorWalls = [] } = args;
+    if (!game.modules.get("dungeon-draw")?.active) {
+      throw new Error("The Dungeon Draw module is not active in this world. Ask the GM to enable it, then retry.");
+    }
+    if (!wkt || !Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(gridSize)) {
+      throw new Error("Missing map geometry; run map-build first.");
+    }
+    const summary = {
+      scene: name,
+      size: `${Math.round(width / gridSize)} × ${Math.round(height / gridSize)} squares at ${gridSize} px`,
+      doors: doors.length,
+      secretDoors: secretDoors.length,
+      walls: interiorWalls.length,
+    };
+    if (!(await confirmChange("Create a Dungeon Draw scene", reason, summary, ctx.timeoutMs))) throw denied();
+
+    const scene = await getDocumentClass("Scene").create({
+      name,
+      width,
+      height,
+      padding: 0.25,
+      backgroundColor: "#000000",
+      grid: { size: gridSize, distance: 5, units: "ft" },
+      tokenVision: true,
+    });
+    await scene.view();
+    if (canvas.scene?.id !== scene.id || !canvas.dungeon) {
+      throw new Error(`Created ${scene.uuid}, but could not open it with Dungeon Draw's layer loaded.`);
+    }
+    const { sceneX: dx, sceneY: dy } = canvas.dimensions;
+    const shiftedWkt = String(wkt).replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (_, x, y) => `${+x + dx} ${+y + dy}`);
+    const shift = (segs) => segs.map(([x0, y0, x1, y1]) => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
+
+    const layer = canvas.dungeon;
+    if (!layer.dungeon) await layer.createNewDungeon();
+    const dungeon = layer.dungeon;
+    if (!dungeon?.journalEntry) throw new Error("Dungeon Draw did not create its journal entry for the scene.");
+    const state = {
+      wkt: shiftedWkt,
+      themeAreas: [],
+      doors: shift(doors),
+      secretDoors: shift(secretDoors),
+      interiorWalls: shift(interiorWalls),
+      interiorWallShapes: [],
+      invisibleWalls: [],
+      invisibleWallShapes: [],
+      stairs: [],
+      windows: [],
+      config: {},
+    };
+    await dungeon.journalEntry.setFlag("dungeon-draw", "dungeonState", JSON.stringify(state));
+    await dungeon.loadFromJournalEntry();
+    // Saving through Dungeon Draw draws the map and (if its makeFoundryWalls
+    // setting is on) creates the Foundry walls and doors.
+    await dungeon.pushState(dungeon.state().clone());
+    const walls = scene.walls.contents;
+    return {
+      scene: scene.uuid,
+      name: scene.name,
+      journal: dungeon.journalEntry.uuid,
+      walls: walls.filter((w) => !w.door).length,
+      doors: walls.filter((w) => w.door === 1).length,
+      secretDoors: walls.filter((w) => w.door === 2).length,
+      makeFoundryWalls: game.settings.get("dungeon-draw", "makeFoundryWalls"),
+    };
+  },
 };
 
 export async function runTool(name, args, ctx = {}) {
