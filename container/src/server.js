@@ -258,7 +258,23 @@ const server = http.createServer(async (req, res) => {
 
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 4 * 1024 * 1024 });
 
+// Ping every 30s: keeps proxies (SWAG closes idle links after 240s) from
+// dropping the GM's connection, and drops browsers that stopped answering.
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.alive === false) {
+      ws.terminate();
+      continue;
+    }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 30000);
+wss.on("close", () => clearInterval(heartbeat));
+
 wss.on("connection", (ws) => {
+  ws.alive = true;
+  ws.on("pong", () => (ws.alive = true));
   let authed = false;
   const helloTimer = setTimeout(() => ws.close(4001, "auth timeout"), 10000);
 
