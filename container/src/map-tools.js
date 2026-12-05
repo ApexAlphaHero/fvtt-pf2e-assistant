@@ -77,13 +77,16 @@ export const LOCAL_TOOLS = [
       file: z.string().describe('Path inside Foundry\'s data folder, e.g. "pf2e-assistant/maps/dungeon.pdf"'),
       page: z.number().int().min(1).optional().describe("PDF page (default 1)"),
       gridPixels: z.number().min(20).max(1000).optional().describe("Square size in image pixels, if known (skips detection)"),
+      rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional()
+        .describe("Turn the map clockwise by this many degrees (default 0: as the PDF page shows it)"),
     },
-    run: async ({ file, page = 1, gridPixels }) => {
+    run: async ({ file, page = 1, gridPixels, rotate = 0 }) => {
       const src = sourcePath(file);
       const id = mapId(src, page);
       const dir = workDir(id, true);
       const args = ["analyze", "--input", src, "--page", String(page), "--work", dir];
       if (gridPixels) args.push("--grid", String(gridPixels));
+      if (rotate) args.push("--rotate", String(rotate));
       const out = await runScript(args);
       return {
         map: id,
@@ -91,6 +94,7 @@ export const LOCAL_TOOLS = [
         pages: out.pages,
         page: out.page,
         imageSize: out.imageSize,
+        orientation: out.rotated ? `turned ${out.rotated}° clockwise` : "as the page shows it",
         squares: { cols: out.cols, rows: out.rows },
         grid: out.grid,
         plan: out.plan,

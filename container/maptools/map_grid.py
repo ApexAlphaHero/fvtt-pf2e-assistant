@@ -86,7 +86,26 @@ def font(size):
 
 # ---------------------------------------------------------------- extraction
 
-def extract(input_path, page, work):
+def map_dpi(input_path, page):
+    """Resolution of the largest image on a PDF page, as placed on the page.
+
+    Rendering the page at that resolution keeps the map's full detail and the
+    orientation the reader sees (an image may be stored rotated)."""
+    txt = subprocess.run(["pdfimages", "-list", "-f", str(page), "-l", str(page), input_path],
+                         capture_output=True, text=True).stdout
+    best = None
+    for line in txt.splitlines()[2:]:
+        f = line.split()
+        try:
+            w, h, xppi, yppi = int(f[3]), int(f[4]), float(f[12]), float(f[13])
+        except (IndexError, ValueError):
+            continue
+        if f[2] == "image" and w >= 1000 and h >= 1000 and (best is None or w * h > best[0]):
+            best = (w * h, max(xppi, yppi))
+    return best[1] if best else None
+
+
+def extract(input_path, page, work, rotate=0):
     os.makedirs(work, exist_ok=True)
     out = os.path.join(work, "map.png")
     ext = os.path.splitext(input_path)[1].lower()
@@ -101,35 +120,29 @@ def extract(input_path, page, work):
         if page < 1 or page > pages:
             fail(f"page {page} is out of range (the PDF has {pages} pages)")
         info.update(pages=pages, page=page)
-        tmp = os.path.join(work, "pdfimg")
-        for f in glob.glob(tmp + "-*"):
+        dpi = map_dpi(input_path, page)
+        dpi = int(round(min(max(dpi or 150, 72), 400)))
+        base = os.path.join(work, "render")
+        for f in glob.glob(base + "*"):
             os.remove(f)
-        subprocess.run(["pdfimages", "-f", str(page), "-l", str(page), "-png", input_path, tmp],
-                       capture_output=True, check=False)
-        cands = sorted(glob.glob(tmp + "-*.png"), key=lambda f: -os.path.getsize(f))
-        best = None
-        for f in cands:
-            with Image.open(f) as im:
-                if im.width >= 1000 and im.height >= 1000 and im.mode not in ("1",):
-                    if best is None or im.width * im.height > best[1]:
-                        best = (f, im.width * im.height)
-        if best:
-            Image.open(best[0]).convert("RGB").save(out)
-            info["method"] = "embedded image"
-        else:
-            base = os.path.join(work, "render")
-            subprocess.run(["pdftoppm", "-r", "150", "-f", str(page), "-l", str(page), "-png",
-                            input_path, base], capture_output=True, check=True)
-            rendered = sorted(glob.glob(base + "*.png"))
-            if not rendered:
-                fail("could not render the PDF page")
-            Image.open(rendered[0]).convert("RGB").save(out)
-            info["method"] = "page render at 150 dpi"
-        for f in glob.glob(tmp + "-*") + glob.glob(os.path.join(work, "render*")):
+        subprocess.run(["pdftoppm", "-r", str(dpi), "-f", str(page), "-l", str(page), "-png",
+                        input_path, base], capture_output=True, check=True)
+        rendered = sorted(glob.glob(base + "*.png"))
+        if not rendered:
+            fail("could not render the PDF page")
+        img = Image.open(rendered[0]).convert("RGB")
+        info["method"] = f"page rendered at {dpi} dpi (the map image's own resolution)"
+        for f in rendered:
             os.remove(f)
     else:
-        Image.open(input_path).convert("RGB").save(out)
+        img = Image.open(input_path).convert("RGB")
         info["method"] = "image file"
+    if rotate:
+        if rotate not in (90, 180, 270):
+            fail("rotate must be 90, 180 or 270 (degrees clockwise)")
+        img = img.rotate(-rotate, expand=True)
+        info["rotated"] = rotate
+    img.save(out)
     return out, info
 
 
@@ -428,6 +441,7 @@ def main():
     a.add_argument("--page", type=int, default=1)
     a.add_argument("--work", required=True)
     a.add_argument("--grid", type=float, help="known square size in image pixels")
+    a.add_argument("--rotate", type=int, default=0, help="turn the map 90, 180 or 270 degrees clockwise")
     v = sub.add_parser("view")
     v.add_argument("--work", required=True)
     v.add_argument("--cells")
@@ -441,7 +455,7 @@ def main():
     if args.cmd == "analyze":
         if not os.path.isfile(args.input):
             fail(f"no such file: {args.input}")
-        img_path, info = extract(args.input, args.page, args.work)
+        img_path, info = extract(args.input, args.page, args.work, args.rotate)
         gray = np.asarray(Image.open(img_path).convert("L"), dtype=np.float32)
         grid = detect_grid(gray, args.grid)
         res = classify(img_path, grid)
