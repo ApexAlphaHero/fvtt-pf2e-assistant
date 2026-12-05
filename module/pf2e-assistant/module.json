@@ -2,7 +2,7 @@
   "id": "pf2e-assistant",
   "title": "PF2E Assistant",
   "description": "GM-only Claude chat in the sidebar. Talks to a pf2e-assistant container running Claude Code and lets it look things up and act in this world with the GM's permissions.",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "compatibility": {
     "minimum": "13",
     "verified": "14",

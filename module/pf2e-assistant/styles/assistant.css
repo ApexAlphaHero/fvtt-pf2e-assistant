@@ -1,6 +1,7 @@
 .pf2e-assistant {
     display: flex;
     flex-direction: column;
+    height: 100%;
     overflow: hidden;
     min-height: 0;
 }
@@ -31,9 +32,12 @@
 }
 
 .pf2e-assistant .pf2e-assistant-log {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-height: 0;
-    overflow-y: auto;
+    overflow-y: scroll;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar, #8a7a5a) var(--color-scrollbar-track, transparent);
+    scrollbar-gutter: stable;
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
