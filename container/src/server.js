@@ -92,11 +92,15 @@ function claudeArgs(sessionId) {
     "--strict-mcp-config",
     // Built-in tools: only skills and read-only file access (for skill files).
     "--tools", "Skill,Read,Glob,Grep",
-    "--allowedTools", "mcp__foundry", "Skill", "Read", "Glob", "Grep",
-    // Anything not allowed above is denied instead of prompting.
+    // Read, Glob and Grep are deliberately not allowed by name: a bare "Read"
+    // rule would allow any path, including /proc/*/environ (the OAuth token),
+    // /config (sessions) and /foundry-data. Without it, Claude Code allows
+    // reads only in the working directory (WORKDIR, the skills) and the
+    // --add-dir folders below; dontAsk denies everything else.
+    "--allowedTools", "mcp__foundry", "Skill",
     "--permission-mode", "dontAsk",
     "--append-system-prompt-file", path.join(APP_DIR, "system-prompt.md"),
-    // Let Read open map-import overlays outside the working directory.
+    // Map-import overlays and previews, so Claude can look at them.
     "--add-dir", MAPS_DIR,
   ];
   if (CLAUDE_MODEL) args.push("--model", CLAUDE_MODEL);
