@@ -1,6 +1,10 @@
-# pf2e-assistant: headless Claude Code + bridge for the Foundry module.
-# Build from the repo root:  docker build -t pf2e-assistant .
+# fvtt-pf2e-assistant: bridge between the Foundry module and a headless Claude Code.
+# Build from the repo root:  docker build -t fvtt-pf2e-assistant .
+# Claude Code itself is not in the image; entrypoint.sh installs it from npm
+# into the /config volume on first start.
 FROM node:22-bookworm-slim
+LABEL org.opencontainers.image.source="https://github.com/ApexAlphaHero/fvtt-pf2e-assistant" \
+      org.opencontainers.image.description="Bridge between the PF2E Assistant Foundry VTT module and Claude Code (installed at first start)"
 
 # Map import: PDF extraction (poppler) and image analysis (numpy, Pillow,
 # shapely) for container/maptools/map_grid.py.
@@ -9,16 +13,13 @@ RUN apt-get update \
       python3-pil python3-shapely fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 
-ARG CLAUDE_CODE_VERSION=latest
-RUN npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} \
- && npm cache clean --force
-
 WORKDIR /app
 COPY container/package.json container/package-lock.json* ./
 RUN npm install --omit=dev && npm cache clean --force
 COPY container/src ./src
 COPY container/maptools ./maptools
 COPY container/system-prompt.md ./
+COPY container/entrypoint.sh ./
 
 # Claude Code's working directory. Skills ship as project skills here.
 COPY skills /workspace/.claude/skills
@@ -34,11 +35,15 @@ ENV CLAUDE_CONFIG_DIR=/config \
     MCP_TOOL_TIMEOUT=330000 \
     FOUNDRY_DATA=/foundry-data \
     MAPS_DIR=/config/maps \
+    CLAUDE_CODE_VERSION=latest \
+    DISABLE_AUTOUPDATER=1 \
+    npm_config_update_notifier=false \
+    PATH=/config/claude-code/bin:$PATH \
     NODE_ENV=production
 VOLUME /config
 
 USER node
 EXPOSE 8765
-HEALTHCHECK --interval=30s --timeout=5s \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s \
   CMD node -e "fetch('http://127.0.0.1:8765/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "/app/src/server.js"]
+CMD ["/app/entrypoint.sh"]

@@ -113,7 +113,7 @@ Every set-setting call shows the GM an approval dialog. Give a clear `reason`.
   2. The GM then edits each copied item's animation in AA's item tab. You cannot set AA's animation config safely with update-document; it is AA's schema.
   3. Copy all four. If the actor has 1-3, the module adds the compendium items as fallback, but the actor's copies win when both exist.
 - Per-summon animation: add an **action** item named `Summoning Animation Template (<summoned token name or spell name>)` to the summoner, e.g. `create-document {"documentName":"Item","parent":"<summoner actor uuid>","data":{"name":"Summoning Animation Template (Wolf)","type":"action"},"reason":"Custom summon animation for Wolf"}`. The item plays through AA, so it needs a matching Autorec entry label or an AA config the GM sets in AA's item tab. Without such an item, the shipped Autorec entry `Summoning Animation Template (<spell name>)` plays if it exists.
-- `autoAccept` and `debug` are **client** settings. set-setting changes only the browser running the pf2e-assistant module. Tell players to toggle these in their own Configure Settings.
+- `autoAccept` and `debug` are **client** settings. set-setting changes only the browser running the fvtt-pf2e-assistant module. Tell players to toggle these in their own Configure Settings.
 
 ### Only the module's or AA's UI can do this
 - Running the Animations Update (the merge into AA's menus).

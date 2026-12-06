@@ -1,4 +1,4 @@
-// pf2e-assistant bridge.
+// fvtt-pf2e-assistant bridge.
 //
 // One GM browser connects over a WebSocket (/ws). Each chat message from it
 // starts a headless Claude Code run (`claude -p`, stream-json); the run's
@@ -21,7 +21,7 @@ const WORKDIR = process.env.WORKDIR ?? "/workspace";
 const TOOL_TIMEOUT_MS = Number(process.env.TOOL_TIMEOUT_MS ?? 30000);
 // Tools that wait for the GM to click Allow/Deny in Foundry.
 const CONFIRM_TIMEOUT_MS = Number(process.env.CONFIRM_TIMEOUT_MS ?? 300000);
-const MCP_CONFIG = process.env.MCP_CONFIG_PATH ?? "/tmp/pf2e-assistant-mcp.json";
+const MCP_CONFIG = process.env.MCP_CONFIG_PATH ?? "/tmp/fvtt-pf2e-assistant-mcp.json";
 // Map-import working files (extracted maps, overlays) that Claude may Read.
 const MAPS_DIR = process.env.MAPS_DIR ?? "/config/maps";
 try {
@@ -345,4 +345,4 @@ wss.on("connection", (ws) => {
   });
 });
 
-server.listen(PORT, () => console.log(`pf2e-assistant bridge listening on :${PORT}`));
+server.listen(PORT, () => console.log(`fvtt-pf2e-assistant bridge listening on :${PORT}`));

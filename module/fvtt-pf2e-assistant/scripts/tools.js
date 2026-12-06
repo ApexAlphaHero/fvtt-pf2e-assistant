@@ -1,4 +1,4 @@
-// Foundry tool handlers, called by name from the pf2e-assistant container.
+// Foundry tool handlers, called by name from the fvtt-pf2e-assistant container.
 //
 // Every handler runs in the GM's browser with the GM's permissions. Names and
 // input schemas must match container/src/tools.js.

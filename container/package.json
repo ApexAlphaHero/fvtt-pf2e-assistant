@@ -1,9 +1,9 @@
 {
-  "name": "pf2e-assistant-bridge",
+  "name": "fvtt-pf2e-assistant-bridge",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Bridge between the pf2e-assistant Foundry module and a headless Claude Code",
+  "description": "Bridge between the fvtt-pf2e-assistant Foundry module and a headless Claude Code",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js"

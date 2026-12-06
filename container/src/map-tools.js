@@ -81,7 +81,7 @@ export const LOCAL_TOOLS = [
     description:
       "Start a map import: read a gridded battle map (PDF page or image in Foundry's data folder), detect its grid and propose a plan. Returns the map id, a proposedPlan ready for map-build (rows of squares, thin walls, proposed doors), review areas to check with map-view, doorsToCheck, pitsOrLedges, and an overlay image path (red = solid, yellow = wall, blue = door, orange box = unsure) to look at with Read.",
     input: {
-      file: z.string().describe('Path inside Foundry\'s data folder, e.g. "pf2e-assistant/maps/dungeon.pdf"'),
+      file: z.string().describe('Path inside Foundry\'s data folder, e.g. "fvtt-pf2e-assistant/maps/dungeon.pdf"'),
       page: z.number().int().min(1).optional().describe("PDF page (default 1)"),
       gridPixels: z.number().min(20).max(1000).optional().describe("Square size in image pixels, if known (skips detection)"),
       rotate: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]).optional()

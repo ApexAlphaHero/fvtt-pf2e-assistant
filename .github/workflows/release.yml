@@ -1,0 +1,42 @@
+name: Module release
+
+# Push a tag like v0.6.0 (matching "version" in module.json) to publish the
+# Foundry module. Foundry installs it from this manifest URL:
+#   https://github.com/ApexAlphaHero/fvtt-pf2e-assistant/releases/latest/download/module.json
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check version and set the download URL
+        env:
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd module/fvtt-pf2e-assistant
+          version=$(jq -r .version module.json)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::module.json version $version does not match tag $TAG"; exit 1
+          fi
+          jq --arg d "https://github.com/$REPO/releases/download/$TAG/module.zip" \
+            '.download = $d' module.json > module.json.tmp && mv module.json.tmp module.json
+
+      - name: Package
+        run: |
+          cd module/fvtt-pf2e-assistant
+          zip -r ../../module.zip . -x '*.DS_Store'
+          cp module.json ../../module.json
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" module.zip module.json --title "$TAG" --generate-notes

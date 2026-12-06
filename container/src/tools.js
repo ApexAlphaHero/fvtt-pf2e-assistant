@@ -1,7 +1,7 @@
 // Catalogue of Foundry tools offered to Claude Code.
 //
 // Only names, descriptions and input schemas live here. Every tool runs in the
-// GM's browser: the pf2e-assistant module holds a handler with the same name
+// GM's browser: the fvtt-pf2e-assistant module holds a handler with the same name
 // and executes it with the Foundry API, under that user's permissions.
 import { z } from "zod";
 
@@ -217,7 +217,7 @@ export const TOOLS = [
   {
     name: "set-setting",
     confirm: true,
-    description: "Change one setting (module.key). Asks the GM to approve. The pf2e-assistant module's own settings cannot be changed.",
+    description: "Change one setting (module.key). Asks the GM to approve. The fvtt-pf2e-assistant module's own settings cannot be changed.",
     input: {
       module: z.string(),
       key: z.string(),

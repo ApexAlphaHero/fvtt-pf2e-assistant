@@ -1,4 +1,4 @@
-// WebSocket link from the GM's browser to the pf2e-assistant container.
+// WebSocket link from the GM's browser to the fvtt-pf2e-assistant container.
 //
 // Carries chat both ways and answers the container's tool calls by running
 // the matching handler from tools.js in this browser.
@@ -41,7 +41,7 @@ export class BridgeConnection {
     const configured = (game.settings.get(MODULE_ID, "bridgeUrl") ?? "").trim();
     if (configured) return configured;
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-    return `${scheme}://${window.location.host}${foundry.utils.getRoute("pf2e-assistant/ws")}`;
+    return `${scheme}://${window.location.host}${foundry.utils.getRoute("fvtt-pf2e-assistant/ws")}`;
   }
 
   connect() {

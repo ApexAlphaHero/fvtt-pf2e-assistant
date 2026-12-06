@@ -1,7 +1,7 @@
 /**
  * PF2E Assistant: a GM-only sidebar chat with Claude Code.
  *
- * The GM's browser keeps a WebSocket to the pf2e-assistant container. Chat
+ * The GM's browser keeps a WebSocket to the fvtt-pf2e-assistant container. Chat
  * goes over it, and Claude's Foundry tool calls come back over it to run
  * here (tools.js) with the GM's permissions. Players get nothing: the tab is
  * GM-only and the connection settings are stored per browser.
@@ -168,7 +168,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   static tabName = "pf2eAssistant";
 
   static DEFAULT_OPTIONS = {
-    classes: ["pf2e-assistant", "flexcol"],
+    classes: ["fvtt-pf2e-assistant", "flexcol"],
     window: { title: "PF2EAI.Title" },
     actions: {
       send: AssistantTab.#onSend,
@@ -219,7 +219,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       for (const file of picker.files) await uploadAttachment(file);
       picker.value = "";
     });
-    const body = this.element.querySelector(".pf2e-assistant-body");
+    const body = this.element.querySelector(".fvtt-pf2e-assistant-body");
     body?.addEventListener("dragover", (event) => {
       if (event.dataTransfer?.types?.includes("Files")) event.preventDefault();
     });
@@ -233,12 +233,12 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
 
   /** Rebuild the message list from state. */
   renderLog() {
-    const log = this.element?.querySelector(".pf2e-assistant-log");
+    const log = this.element?.querySelector(".fvtt-pf2e-assistant-log");
     if (!log) return;
     log.replaceChildren();
     if (!state.history.length) {
       const empty = document.createElement("div");
-      empty.className = "pf2e-assistant-empty";
+      empty.className = "fvtt-pf2e-assistant-empty";
       empty.innerHTML = `<i class="fa-solid fa-hat-wizard"></i><p></p>`;
       empty.querySelector("p").textContent = game.i18n.localize("PF2EAI.Empty");
       log.append(empty);
@@ -259,7 +259,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     if (this.#frame) return;
     this.#frame = requestAnimationFrame(() => {
       this.#frame = null;
-      const log = this.element?.querySelector(".pf2e-assistant-log");
+      const log = this.element?.querySelector(".fvtt-pf2e-assistant-log");
       const index = state.history.length - 1;
       const el = log?.querySelector(`.bubble[data-index="${index}"]`);
       if (!el) return this.renderLog();
@@ -382,10 +382,10 @@ Hooks.once("init", () => {
 Hooks.on("renderSettingsConfig", (app, html) => {
   const root = html instanceof HTMLElement ? html : html?.[0];
   const input = root?.querySelector(`input[name="${MODULE_ID}.bridgeToken"]`);
-  if (!input || input.parentElement.querySelector(".pf2e-assistant-generate")) return;
+  if (!input || input.parentElement.querySelector(".fvtt-pf2e-assistant-generate")) return;
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "pf2e-assistant-generate";
+  button.className = "fvtt-pf2e-assistant-generate";
   button.innerHTML = `<i class="fa-solid fa-dice"></i> `;
   button.append(game.i18n.localize("PF2EAI.Settings.BridgeToken.Generate"));
   button.addEventListener("click", async () => {

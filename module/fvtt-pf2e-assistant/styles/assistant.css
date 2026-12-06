@@ -1,0 +1,135 @@
+/* Same layout as core chat: the tab is a .flexcol (added in main.js) that
+   #sidebar-content stretches to the sidebar's height; the log takes the
+   remaining space and scrolls, header and input keep their natural height. */
+.fvtt-pf2e-assistant.sidebar-tab {
+    overflow: hidden;
+    min-height: 0;
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    box-sizing: border-box;
+    gap: 0.5rem;
+    padding: 0.5rem;
+}
+
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: var(--font-size-12, 12px);
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status .text { flex: 1 1 auto; opacity: 0.85; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #c9a227;
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status.ok .dot { background: #3fa45b; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status.bad .dot { background: #c64545; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status button.icon {
+    flex: 0 0 auto; width: 26px; height: 26px; padding: 0; line-height: 1;
+}
+
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-log {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-scrollbar, #8a7a5a) var(--color-scrollbar-track, transparent);
+    scrollbar-gutter: stable;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-right: 0.25rem;
+}
+
+.fvtt-pf2e-assistant .bubble {
+    border-radius: 6px;
+    padding: 0.35rem 0.6rem;
+    word-wrap: break-word;
+    line-height: 1.4;
+    font-size: var(--font-size-13, 13px);
+}
+.fvtt-pf2e-assistant .bubble.user {
+    white-space: pre-wrap;
+    background: rgba(80, 120, 200, 0.18);
+    border: 1px solid rgba(80, 120, 200, 0.35);
+    align-self: flex-end;
+    max-width: 90%;
+}
+.fvtt-pf2e-assistant .bubble.assistant {
+    background: rgba(0, 0, 0, 0.08);
+    border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.fvtt-pf2e-assistant .bubble.assistant > :first-child { margin-top: 0; }
+.fvtt-pf2e-assistant .bubble.assistant > :last-child { margin-bottom: 0; }
+.fvtt-pf2e-assistant .bubble.assistant ul,
+.fvtt-pf2e-assistant .bubble.assistant ol { padding-left: 1.2rem; margin: 0.3rem 0; }
+.fvtt-pf2e-assistant .bubble.assistant p { margin: 0.3rem 0; }
+.fvtt-pf2e-assistant .bubble.assistant table { font-size: 0.95em; margin: 0.3rem 0; }
+.fvtt-pf2e-assistant .bubble.assistant code { font-size: 0.92em; }
+.fvtt-pf2e-assistant .bubble.tool {
+    padding: 0 0.6rem;
+    font-size: var(--font-size-11, 11px);
+    opacity: 0.65;
+    font-family: var(--font-mono, monospace);
+}
+.fvtt-pf2e-assistant .bubble.error {
+    background: rgba(200, 60, 60, 0.12);
+    border: 1px solid rgba(200, 60, 60, 0.4);
+}
+.fvtt-pf2e-assistant .bubble.thinking { opacity: 0.75; font-style: italic; }
+
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-empty {
+    margin: auto;
+    text-align: center;
+    opacity: 0.7;
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-empty i { font-size: 2rem; margin-bottom: 0.5rem; }
+
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input textarea {
+    resize: none;
+    box-sizing: border-box;
+    min-height: 4.5em;
+    width: 100%;
+    font-family: inherit;
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .buttons { display: flex; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .buttons button { flex: 1 1 auto; }
+
+/* Approval dialog */
+.fvtt-pf2e-assistant-confirm .reason { font-size: var(--font-size-14, 14px); margin: 0 0 0.5rem; }
+.fvtt-pf2e-assistant-confirm pre {
+    max-height: 320px;
+    overflow: auto;
+    font-size: var(--font-size-11, 11px);
+    white-space: pre-wrap;
+    word-break: break-word;
+    padding: 0.4rem;
+    background: rgba(0, 0, 0, 0.12);
+    border-radius: 4px;
+}
+
+/* Generate button beside the bridge token setting */
+.fvtt-pf2e-assistant-generate { flex: 0 0 auto; width: auto; white-space: nowrap; }
+
+/* Attachments */
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .attachments { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .attachment {
+    font-size: var(--font-size-12, 12px);
+    padding: 0.1rem 0.4rem;
+    border-radius: 4px;
+    background: rgba(80, 120, 200, 0.18);
+    border: 1px solid rgba(80, 120, 200, 0.35);
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .attachment a { margin-left: 0.25rem; cursor: pointer; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .buttons { gap: 0.35rem; }
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .buttons button.attach { flex: 0 0 auto; width: 2.5rem; }

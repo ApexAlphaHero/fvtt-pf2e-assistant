@@ -26,7 +26,7 @@ export function confirmChange(title, reason, details, timeoutMs = 300000) {
   if (json.length > MAX_DETAIL) json = `${json.slice(0, MAX_DETAIL)}\n… (${json.length} characters in total)`;
 
   const content = `
-    <div class="pf2e-assistant-confirm">
+    <div class="fvtt-pf2e-assistant-confirm">
       <p class="reason"><i class="fa-solid fa-hat-wizard"></i> ${escapeHtml(reason || "(no reason given)")}</p>
       <pre>${escapeHtml(json)}</pre>
     </div>`;

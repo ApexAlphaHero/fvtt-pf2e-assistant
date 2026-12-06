@@ -8,7 +8,7 @@ import WebSocket from "ws";
 
 const PORT = 18765;
 const TOKEN = "smoke-test-token-0123456789";
-const MCP_CONFIG = `/tmp/pf2e-assistant-smoke-${process.pid}.json`;
+const MCP_CONFIG = `/tmp/fvtt-pf2e-assistant-smoke-${process.pid}.json`;
 
 const bridge = spawn(process.execPath, ["src/server.js"], {
   env: { ...process.env, PORT: String(PORT), BRIDGE_TOKEN: TOKEN, MCP_CONFIG_PATH: MCP_CONFIG },
