@@ -74,7 +74,8 @@ docker run -d --name fvtt-pf2e-assistant \
 
 The module connects to `wss://<your Foundry address>/fvtt-pf2e-assistant/ws`
 by default. Add that path to your reverse proxy, pointing at the container's
-`/ws`. Example for nginx / SWAG, inside Foundry's `server` block:
+`/ws`. A ready-to-paste block (SWAG and plain nginx) is in
+[`swag/fvtt-pf2e-assistant.location.conf`](swag/fvtt-pf2e-assistant.location.conf). For SWAG, inside Foundry's `server` block:
 
 ```nginx
 location = /fvtt-pf2e-assistant/ws {
@@ -120,6 +121,7 @@ module/fvtt-pf2e-assistant/   Foundry module (no build step)
 container/                    bridge (Node), MCP tools, map tools (Python)
 skills/                       Claude Code skills shipped in the image
 unraid/                       Unraid template
+swag/                         reverse-proxy example
 ```
 
 Releases: bump `version` in `module/fvtt-pf2e-assistant/module.json`, commit,
