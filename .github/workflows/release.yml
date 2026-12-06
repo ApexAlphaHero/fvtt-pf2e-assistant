@@ -39,4 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" module.zip module.json --title "$TAG" --generate-notes
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" module.zip module.json --clobber
+          else
+            gh release create "$TAG" module.zip module.json --title "$TAG" --generate-notes
+          fi
