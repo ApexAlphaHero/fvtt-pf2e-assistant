@@ -25,6 +25,10 @@ const state = {
   draft: "",
   /** Files uploaded for the next message: {name, path}. */
   attachments: [],
+  /** "chat", or "conversations" while the list of saved chats is shown. */
+  view: "chat",
+  /** Saved conversations from the container, or null while loading. */
+  conversations: null,
 };
 
 const UPLOAD_DIR = `${MODULE_ID}/maps`;
@@ -116,6 +120,29 @@ connection.on((event) => {
       saveHistory();
       tab()?.render();
       return;
+    case "notice":
+      state.history.push({ role: "notice", text: event.message });
+      if (state.view === "conversations") state.view = "chat";
+      saveHistory();
+      tab()?.render();
+      return;
+    case "conversations":
+      state.conversations = event.items ?? [];
+      if (state.view === "conversations") tab()?.renderLog();
+      return;
+    case "conversationTitle": {
+      const item = state.conversations?.find((c) => c.id === event.id);
+      if (item) item.title = event.title;
+      if (state.view === "conversations") tab()?.renderLog();
+      return;
+    }
+    case "transcript":
+      state.history = event.messages ?? [];
+      state.view = "chat";
+      game.settings.set(MODULE_ID, "sessionId", event.id);
+      saveHistory();
+      tab()?.render();
+      return;
   }
 });
 
@@ -151,8 +178,43 @@ function bubble(entry, index) {
   } else if (entry.role === "error") {
     el.innerHTML = `<i class="fa-solid fa-triangle-exclamation"></i> `;
     el.append(entry.text);
+  } else if (entry.role === "notice") {
+    el.innerHTML = `<i class="fa-solid fa-circle-info"></i> `;
+    el.append(entry.text);
   } else el.textContent = entry.text;
   return el;
+}
+
+function formatDate(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString(game.i18n.lang, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+/** One row of the saved-conversations list. */
+function conversationRow(item, current) {
+  const row = document.createElement("div");
+  row.className = "conversation";
+  if (item.id === current) row.classList.add("current");
+  row.dataset.action = "openConversation";
+  row.dataset.id = item.id;
+  const text = document.createElement("div");
+  text.className = "conversation-text";
+  const title = document.createElement("div");
+  title.className = "conversation-title";
+  title.textContent = item.title;
+  const when = document.createElement("div");
+  when.className = "conversation-date";
+  when.textContent = formatDate(item.updated);
+  text.append(title, when);
+  const remove = document.createElement("a");
+  remove.className = "conversation-delete";
+  remove.dataset.action = "deleteConversation";
+  remove.dataset.id = item.id;
+  remove.dataset.tooltip = game.i18n.localize("PF2EAI.Conversations.Delete");
+  remove.innerHTML = `<i class="fa-solid fa-trash"></i>`;
+  row.append(text, remove);
+  return row;
 }
 
 const STATUS_CLASS = {
@@ -174,6 +236,9 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       send: AssistantTab.#onSend,
       stop: AssistantTab.#onStop,
       newChat: AssistantTab.#onNewChat,
+      conversations: AssistantTab.#onConversations,
+      openConversation: AssistantTab.#onOpenConversation,
+      deleteConversation: AssistantTab.#onDeleteConversation,
       attach: AssistantTab.#onAttach,
       removeAttachment: AssistantTab.#onRemoveAttachment,
       reconnect: AssistantTab.#onReconnect,
@@ -192,6 +257,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     return Object.assign(context, {
       busy: state.busy,
       attachments: state.attachments,
+      showingConversations: state.view === "conversations",
       connected: status === "connected",
       statusText: game.i18n.localize(`PF2EAI.Status.${status}`),
       statusClass: STATUS_CLASS[status] ?? "pending",
@@ -236,6 +302,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     const log = this.element?.querySelector(".fvtt-pf2e-assistant-log");
     if (!log) return;
     log.replaceChildren();
+    if (state.view === "conversations") return this.#renderConversations(log);
     if (!state.history.length) {
       const empty = document.createElement("div");
       empty.className = "fvtt-pf2e-assistant-empty";
@@ -252,6 +319,31 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       log.append(thinking);
     }
     log.scrollTop = log.scrollHeight;
+  }
+
+  /** The saved-conversations list, in place of the chat log. */
+  #renderConversations(log) {
+    const heading = document.createElement("h3");
+    heading.className = "conversations-heading";
+    heading.textContent = game.i18n.localize("PF2EAI.Conversations.Title");
+    log.append(heading);
+    const note = (key) => {
+      const p = document.createElement("p");
+      p.className = "conversations-note";
+      p.textContent = game.i18n.localize(key);
+      log.append(p);
+    };
+    if (state.conversations === null) return note("PF2EAI.Conversations.Loading");
+    if (!state.conversations.length) return note("PF2EAI.Conversations.Empty");
+    const current = game.settings.get(MODULE_ID, "sessionId");
+    for (const item of state.conversations) log.append(conversationRow(item, current));
+    const days = game.settings.get(MODULE_ID, "retentionDays");
+    if (days > 0) {
+      const p = document.createElement("p");
+      p.className = "conversations-note";
+      p.textContent = game.i18n.format("PF2EAI.Conversations.Retention", { days });
+      log.append(p);
+    }
   }
 
   /** Update only the streaming bubble, at most once per frame. */
@@ -306,8 +398,55 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     connection.cancel();
   }
 
+  static #onConversations() {
+    if (state.view === "conversations") {
+      state.view = "chat";
+    } else {
+      if (state.busy) return;
+      state.view = "conversations";
+      state.conversations = null;
+      if (!connection.send({ type: "listConversations" })) {
+        state.view = "chat";
+        ui.notifications.warn(game.i18n.localize(`PF2EAI.Status.${connection.status}`));
+      }
+    }
+    this.render();
+  }
+
+  static #onOpenConversation(event, target) {
+    if (event.target.closest("[data-action=deleteConversation]")) return;
+    const id = target.dataset.id;
+    if (!id || state.busy) return;
+    if (id === game.settings.get(MODULE_ID, "sessionId") && state.history.length) {
+      state.view = "chat";
+      return this.render();
+    }
+    state.conversations = null;
+    this.renderLog();
+    connection.send({ type: "loadConversation", id });
+  }
+
+  static async #onDeleteConversation(event, target) {
+    event.stopPropagation();
+    const id = target.dataset.id;
+    const item = state.conversations?.find((c) => c.id === id);
+    if (!item) return;
+    const ok = await foundry.applications.api.DialogV2.confirm({
+      window: { title: game.i18n.localize("PF2EAI.Conversations.Delete") },
+      content: `<p>${game.i18n.format("PF2EAI.Conversations.DeleteConfirm", { title: escapeHtml(item.title) })}</p>`,
+    });
+    if (!ok) return;
+    if (id === game.settings.get(MODULE_ID, "sessionId")) {
+      state.history = [];
+      await game.settings.set(MODULE_ID, "sessionId", "");
+      saveHistory();
+    }
+    connection.send({ type: "deleteConversation", id });
+  }
+
   static async #onNewChat() {
     if (state.busy) connection.cancel();
+    state.view = "chat";
     state.history = [];
     state.busy = false;
     await game.settings.set(MODULE_ID, "sessionId", "");
@@ -350,6 +489,16 @@ Hooks.once("init", () => {
     config: true,
     type: Boolean,
     default: true,
+  });
+  game.settings.register(MODULE_ID, "retentionDays", {
+    name: "PF2EAI.Settings.Retention.Name",
+    hint: "PF2EAI.Settings.Retention.Hint",
+    scope: "world",
+    config: true,
+    type: Number,
+    range: { min: 0, max: 365, step: 1 },
+    default: 30,
+    onChange: (value) => game.user?.isGM && connection.send({ type: "settings", retentionDays: value }),
   });
   game.settings.register(MODULE_ID, "sessionId", {
     scope: "client",

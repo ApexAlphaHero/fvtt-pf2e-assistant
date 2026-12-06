@@ -7,6 +7,9 @@
             <i class="fa-solid fa-plug"></i>
         </button>
         {{/if}}
+        <button type="button" class="icon {{#if showingConversations}}active{{/if}}" data-action="conversations" data-tooltip="{{localize 'PF2EAI.Conversations.Button'}}" {{#if busy}}disabled{{/if}}>
+            <i class="fa-solid fa-clock-rotate-left"></i>
+        </button>
         <button type="button" class="icon" data-action="newChat" data-tooltip="{{localize 'PF2EAI.NewChat'}}">
             <i class="fa-solid fa-file-circle-plus"></i>
         </button>

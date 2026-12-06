@@ -3,11 +3,15 @@
 // Browser tools (tools.js) are forwarded to the bridge server over loopback
 // HTTP; the bridge relays them to the GM's browser and returns the answer.
 // Local tools (map-tools.js) run here in the container; a local tool with
-// `forward` prepares arguments and then calls that browser tool.
+// `forward` prepares arguments and then calls that browser tool; with `after`,
+// it then finishes locally (e.g. saves a lesson once the GM approved it).
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { TOOLS } from "./tools.js";
-import { LOCAL_TOOLS } from "./map-tools.js";
+import { LOCAL_TOOLS as MAP_TOOLS } from "./map-tools.js";
+import { LESSON_TOOLS } from "./lessons.js";
+
+const LOCAL_TOOLS = [...MAP_TOOLS, ...LESSON_TOOLS];
 
 const BRIDGE = process.env.BRIDGE_INTERNAL_URL;
 const TOKEN = process.env.BRIDGE_INTERNAL_TOKEN;
@@ -55,7 +59,9 @@ for (const tool of LOCAL_TOOLS) {
     async (args) => {
       try {
         const result = await tool.run(args ?? {});
-        return reply(tool.forward ? await callBrowser(tool.forward, result, tool.confirm) : result);
+        if (!tool.forward) return reply(result);
+        const answer = await callBrowser(tool.forward, result, tool.confirm);
+        return reply(tool.after ? await tool.after(args ?? {}, answer) : answer);
       } catch (err) {
         return failure(err);
       }

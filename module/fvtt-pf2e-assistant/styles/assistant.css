@@ -133,3 +133,23 @@
 .fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .attachment a { margin-left: 0.25rem; cursor: pointer; }
 .fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .buttons { gap: 0.35rem; }
 .fvtt-pf2e-assistant .fvtt-pf2e-assistant-input .buttons button.attach { flex: 0 0 auto; width: 2.5rem; }
+
+/* Saved conversations */
+.fvtt-pf2e-assistant .bubble.notice {
+  align-self: stretch; font-size: 0.9em; opacity: 0.8; font-style: italic;
+}
+.fvtt-pf2e-assistant .fvtt-pf2e-assistant-status button.icon.active { color: var(--color-text-emphatic, #fff); }
+.fvtt-pf2e-assistant .conversations-heading { margin: 0 0 0.25rem; border: none; font-size: var(--font-size-14, 14px); }
+.fvtt-pf2e-assistant .conversations-note { margin: 0.5rem 0; opacity: 0.7; font-size: 0.9em; }
+.fvtt-pf2e-assistant .conversation {
+  display: flex; align-items: center; gap: 0.5rem;
+  padding: 0.35rem 0.5rem; border-radius: 4px; cursor: pointer;
+  border: 1px solid transparent;
+}
+.fvtt-pf2e-assistant .conversation:hover { background: rgba(255, 255, 255, 0.06); }
+.fvtt-pf2e-assistant .conversation.current { border-color: var(--color-border-highlight, #ff6400); }
+.fvtt-pf2e-assistant .conversation-text { flex: 1 1 auto; min-width: 0; }
+.fvtt-pf2e-assistant .conversation-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.fvtt-pf2e-assistant .conversation-date { font-size: 0.85em; opacity: 0.65; }
+.fvtt-pf2e-assistant .conversation-delete { flex: 0 0 auto; opacity: 0.5; }
+.fvtt-pf2e-assistant .conversation-delete:hover { opacity: 1; }

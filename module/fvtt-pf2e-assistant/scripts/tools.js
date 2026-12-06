@@ -697,6 +697,17 @@ const HANDLERS = {
    * Draw, whose own save then builds the walls. Coordinates arrive relative to
    * the map's top-left corner and are shifted by the scene padding here.
    */
+  /**
+   * Approve a lesson before the container saves it. Lessons are added to a
+   * skill (or every chat) for good, so the GM sees the exact sentence.
+   */
+  "confirm-lesson": async ({ skill, lesson, reason }, ctx) => {
+    const where = skill === "general" ? "every chat" : `the ${skill} skill`;
+    const ok = await confirmChange(`Remember for ${where}`, reason, { skill, lesson }, ctx.timeoutMs);
+    if (!ok) throw new Error("The GM declined to save this lesson.");
+    return { approved: true };
+  },
+
   "build-dungeon-scene": async (args, ctx) => {
     const { name, reason, width, height, gridSize, wkt, doors = [], secretDoors = [], interiorWalls = [], stairs = [] } = args;
     if (!game.modules.get("dungeon-draw")?.active) {

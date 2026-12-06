@@ -7,11 +7,13 @@
 // are relayed to the browser, which executes them and answers.
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
+import { Conversations, SESSION_ID } from "./conversations.js";
+import { generalLessons, syncSkills } from "./lessons.js";
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8765);
@@ -28,6 +30,25 @@ try {
   mkdirSync(MAPS_DIR, { recursive: true });
 } catch (err) {
   console.warn(`Cannot create ${MAPS_DIR}: ${err.message}`);
+}
+
+// Skills with their lessons, rebuilt from the shipped copies at every start.
+try {
+  syncSkills();
+} catch (err) {
+  console.warn(`Cannot prepare skills: ${err.message}`);
+}
+
+// Saved conversations, kept for each world's retention period.
+const conversations = new Conversations(WORKDIR);
+conversations.onTitle = (id, title) => send(gm, { type: "conversationTitle", id, title });
+setInterval(() => conversations.prune(), 6 * 60 * 60 * 1000).unref();
+
+const PROMPT_FILE = "/tmp/fvtt-pf2e-assistant-prompt.md";
+/** System prompt for one run: the shipped prompt plus the general lessons. */
+function promptFile() {
+  writeFileSync(PROMPT_FILE, readFileSync(path.join(APP_DIR, "system-prompt.md"), "utf8") + generalLessons());
+  return PROMPT_FILE;
 }
 
 if (BRIDGE_TOKEN.length < 16) {
@@ -99,7 +120,10 @@ function claudeArgs(sessionId) {
     // --add-dir folders below; dontAsk denies everything else.
     "--allowedTools", "mcp__foundry", "Skill",
     "--permission-mode", "dontAsk",
-    "--append-system-prompt-file", path.join(APP_DIR, "system-prompt.md"),
+    "--append-system-prompt-file", promptFile(),
+    // Retention is the bridge's job (each world's setting); stop Claude Code's
+    // own 30-day cleanup from deleting conversations before that.
+    "--settings", JSON.stringify({ cleanupPeriodDays: 3650 }),
     // Map-import overlays and previews, so Claude can look at them.
     "--add-dir", MAPS_DIR,
   ];
@@ -119,11 +143,16 @@ function startRun(ws, text, sessionId) {
     send(ws, { type: "error", message: "Claude is still answering the previous message." });
     return;
   }
+  if (sessionId && !conversations.exists(sessionId)) {
+    send(ws, { type: "notice", message: "That conversation is no longer saved, so this starts a new one." });
+    sessionId = null;
+  }
   const child = spawn("claude", claudeArgs(sessionId), {
     cwd: WORKDIR,
     stdio: ["pipe", "pipe", "pipe"],
   });
   run = child;
+  child.sessionId = sessionId;
   child.stdin.end(text);
 
   let buffer = "";
@@ -146,6 +175,10 @@ function startRun(ws, text, sessionId) {
       if (msg.type === "result") {
         gotResult = true;
         child.answered = true;
+      }
+      if ((msg.type === "system" && msg.subtype === "init") || msg.type === "result") {
+        child.sessionId = msg.session_id ?? child.sessionId;
+        conversations.touch(msg.session_id, { world: ws.world, user: ws.user, prompt: text });
       }
       relayEvent(ws, msg);
     }
@@ -313,6 +346,9 @@ wss.on("connection", (ws) => {
       // Latest GM browser wins; tell the previous one why it lost the link.
       if (gm && gm !== ws) gm.close(4000, "replaced by another GM browser");
       gm = ws;
+      ws.world = typeof msg.world === "string" ? msg.world.slice(0, 100) : null;
+      ws.user = typeof msg.user === "string" ? msg.user.slice(0, 100) : null;
+      if (msg.retentionDays !== undefined) conversations.setRetention(ws.world, msg.retentionDays);
       console.log(`GM connected: ${msg.user ?? "?"} in world ${msg.world ?? "?"}`);
       send(ws, { type: "ready", busy: Boolean(run && !run.answered) });
       return;
@@ -326,6 +362,23 @@ wss.on("connection", (ws) => {
         break;
       case "cancel":
         run?.kill("SIGTERM");
+        break;
+      case "settings":
+        if (msg.retentionDays !== undefined) conversations.setRetention(ws.world, msg.retentionDays);
+        break;
+      case "listConversations":
+        send(ws, { type: "conversations", items: conversations.list(ws.world) });
+        break;
+      case "loadConversation":
+        try {
+          send(ws, { type: "transcript", id: msg.id, messages: conversations.transcript(msg.id) });
+        } catch (err) {
+          send(ws, { type: "notice", message: err.message });
+        }
+        break;
+      case "deleteConversation":
+        if (SESSION_ID.test(msg.id ?? "") && !(run && run.sessionId === msg.id)) conversations.remove(msg.id);
+        send(ws, { type: "conversations", items: conversations.list(ws.world) });
         break;
       case "toolResult": {
         const p = pending.get(msg.id);

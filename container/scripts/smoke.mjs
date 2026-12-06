@@ -51,7 +51,7 @@ try {
   const client = new Client({ name: "smoke", version: "0" });
   await client.connect(new StdioClientTransport({ command: cfg.command, args: cfg.args, env: cfg.env }));
   const { tools } = await client.listTools();
-  check(tools.length === 28, `MCP lists ${tools.length} tools`);
+  check(tools.length === 31, `MCP lists ${tools.length} tools`);
   const upd = tools.find((t) => t.name === "update-document");
   check(
     upd?.inputSchema?.properties?.changes?.type === "object" &&

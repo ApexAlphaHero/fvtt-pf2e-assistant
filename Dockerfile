@@ -21,9 +21,13 @@ COPY container/maptools ./maptools
 COPY container/system-prompt.md ./
 COPY container/entrypoint.sh ./
 
-# Claude Code's working directory. Skills ship as project skills here.
-COPY skills /workspace/.claude/skills
-RUN mkdir -p /config && chown -R node:node /workspace /config
+# Skills ship in /app/skills. At start the bridge copies them into Claude
+# Code's working directory (/workspace/.claude/skills) with the lessons the GM
+# approved appended, so that copy must be writable by any uid.
+COPY skills /app/skills
+RUN mkdir -p /config /workspace/.claude/skills \
+ && chown -R node:node /workspace /config \
+ && chmod -R a+rwX /workspace
 
 # Login, settings and conversation history all live in /config (a volume),
 # so updating the image keeps them. HOME points there too, so the container
@@ -35,6 +39,7 @@ ENV CLAUDE_CONFIG_DIR=/config \
     MCP_TOOL_TIMEOUT=330000 \
     FOUNDRY_DATA=/foundry-data \
     MAPS_DIR=/config/maps \
+    SKILLS_SRC=/app/skills \
     CLAUDE_CODE_VERSION=latest \
     DISABLE_AUTOUPDATER=1 \
     npm_config_update_notifier=false \

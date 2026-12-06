@@ -1,6 +1,6 @@
 {
   "name": "fvtt-pf2e-assistant-bridge",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "description": "Bridge between the fvtt-pf2e-assistant Foundry module and a headless Claude Code",

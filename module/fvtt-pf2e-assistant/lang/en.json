@@ -25,5 +25,14 @@
   "PF2EAI.Attach": "Attach a map (PDF or image)",
   "PF2EAI.AttachTypes": "Attach a PDF or an image (PNG, JPG, WebP).",
   "PF2EAI.AttachFailed": "Upload failed",
-  "PF2EAI.RemoveAttachment": "Remove"
+  "PF2EAI.RemoveAttachment": "Remove",
+  "PF2EAI.Conversations.Button": "Saved conversations",
+  "PF2EAI.Conversations.Title": "Saved conversations",
+  "PF2EAI.Conversations.Loading": "Loading…",
+  "PF2EAI.Conversations.Empty": "No saved conversations yet.",
+  "PF2EAI.Conversations.Retention": "Conversations are kept for {days} days after their last message.",
+  "PF2EAI.Conversations.Delete": "Delete conversation",
+  "PF2EAI.Conversations.DeleteConfirm": "Delete “{title}”? It cannot be resumed afterwards.",
+  "PF2EAI.Settings.Retention.Name": "Keep conversations (days)",
+  "PF2EAI.Settings.Retention.Hint": "Saved conversations are deleted from the assistant container this many days after their last message. 0 keeps them forever. Applies to this world."
 }

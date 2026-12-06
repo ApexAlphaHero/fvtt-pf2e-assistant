@@ -2,7 +2,7 @@
   "id": "fvtt-pf2e-assistant",
   "title": "PF2E Assistant (Claude Code)",
   "description": "GM-only sidebar chat with Claude for Pathfinder 2e worlds. It connects to a self-hosted container running Claude Code, which can look things up and act in the world with the GM's approval. You need a Claude subscription. This is an unofficial module, not made by or affiliated with Anthropic.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "compatibility": {
     "minimum": "13",
     "verified": "14",
@@ -37,6 +37,6 @@
   "flags": {},
   "url": "https://github.com/ApexAlphaHero/fvtt-pf2e-assistant",
   "manifest": "https://github.com/ApexAlphaHero/fvtt-pf2e-assistant/releases/latest/download/module.json",
-  "download": "https://github.com/ApexAlphaHero/fvtt-pf2e-assistant/releases/download/v0.6.0/module.zip",
+  "download": "https://github.com/ApexAlphaHero/fvtt-pf2e-assistant/releases/download/v0.7.0/module.zip",
   "bugs": "https://github.com/ApexAlphaHero/fvtt-pf2e-assistant/issues"
 }

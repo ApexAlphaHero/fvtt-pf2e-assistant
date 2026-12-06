@@ -57,7 +57,13 @@ export class BridgeConnection {
     this.#ws = ws;
 
     ws.addEventListener("open", () => {
-      ws.send(JSON.stringify({ type: "hello", token, user: game.user.name, world: game.world.id }));
+      ws.send(JSON.stringify({
+        type: "hello",
+        token,
+        user: game.user.name,
+        world: game.world.id,
+        retentionDays: game.settings.get(MODULE_ID, "retentionDays"),
+      }));
     });
     ws.addEventListener("message", (event) => this.#onMessage(ws, event));
     ws.addEventListener("close", (event) => {
@@ -103,6 +109,13 @@ export class BridgeConnection {
   chat(text, sessionId) {
     if (this.#ws?.readyState !== WebSocket.OPEN || this.status !== "connected") return false;
     this.#ws.send(JSON.stringify({ type: "chat", text, sessionId: sessionId || undefined }));
+    return true;
+  }
+
+  /** Send any message to the bridge; false if not connected. */
+  send(msg) {
+    if (this.#ws?.readyState !== WebSocket.OPEN || this.status !== "connected") return false;
+    this.#ws.send(JSON.stringify(msg));
     return true;
   }
 
