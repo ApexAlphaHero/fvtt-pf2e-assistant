@@ -75,7 +75,60 @@ function savePlan(dir, plan) {
   return file;
 }
 
+/** Dungeon Draw's built-in themes (module 5.0.0), applied by build-dungeon-scene. */
+export const THEMES = [
+  "default", "arcPavement", "basicBlack", "cavern", "checkerboard", "cobblestone", "dirt",
+  "dungeonSquares", "grass", "groovyCarpet", "hexagon", "marble", "metalGrid", "metalSquares",
+  "moldvayBlue", "neonBlueprint", "ruddyPaper", "water", "woodPlanks", "xenomorph",
+];
+
+const roomSchema = z.object({
+  at: z.string().describe('Top-left square, e.g. "C3"'),
+  width: z.number().int().min(1).max(60).describe("Squares across"),
+  height: z.number().int().min(1).max(60).describe("Squares down"),
+});
+
 export const LOCAL_TOOLS = [
+  {
+    name: "map-generate",
+    description:
+      "Start a scene from a description, with no map file: lay out rooms joined by hallways on an empty grid (doors where hallways meet rooms). " +
+      "Give a room count for a random layout, or a list of rooms (top-left square and size) and which rooms to connect. " +
+      "Returns a map id, the rooms with their squares, a proposedPlan (same format as map-import: rows of . and #, doors, walls) and an overlay image to Read. " +
+      "Edit the plan if needed, then map-build and map-create-scene as for an imported map.",
+    input: {
+      name: z.string().min(1).max(60).describe("Short name for the map, e.g. 'goblin warren'"),
+      rooms: z.union([z.number().int().min(1).max(30), z.array(roomSchema).min(1).max(30)])
+        .describe("Number of rooms (random layout), or the rooms to place"),
+      connections: z.array(z.tuple([z.number().int().min(1), z.number().int().min(1)])).optional()
+        .describe("Room pairs to join with a hallway, by room number (1 = first room), e.g. [[1,2],[2,3]]. Default: join every room the short way, plus a loop when there are 4 or more"),
+      cols: z.number().int().min(4).max(200).optional().describe("Map width in squares (default: fits the rooms)"),
+      rows: z.number().int().min(4).max(200).optional().describe("Map height in squares"),
+      minRoom: z.number().int().min(2).max(30).optional().describe("Random rooms: smallest side in squares (default 4)"),
+      maxRoom: z.number().int().min(2).max(30).optional().describe("Random rooms: largest side in squares (default 8)"),
+      corridorWidth: z.union([z.literal(1), z.literal(2)]).optional().describe("Hallway width in squares (default 1)"),
+      doors: z.boolean().optional().describe("Doors where hallways meet rooms (default true)"),
+      loops: z.number().int().min(0).max(10).optional().describe("Extra hallways that make loops (random layouts)"),
+      seed: z.number().int().optional().describe("Repeat a layout: pass the seed a previous call returned; omit for a new one"),
+    },
+    run: async ({ name, ...spec }) => {
+      const id = `gen-${String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "map"}`;
+      const dir = workDir(id, true);
+      const specFile = path.join(dir, "spec.json");
+      writeFileSync(specFile, JSON.stringify(spec));
+      const out = await runScript(["generate", "--work", dir, "--spec", specFile]);
+      return {
+        map: id,
+        seed: out.seed,
+        squares: { cols: out.cols, rows: out.rows },
+        rooms: out.rooms,
+        hallways: out.links,
+        overlay: out.overlay,
+        proposedPlan: out.proposedPlan,
+        next: "Read the overlay (red = solid). Change the plan if the GM asked for something it lacks, then map-build, show the preview, and map-create-scene with a theme.",
+      };
+    },
+  },
   {
     name: "map-analyze",
     description:
@@ -163,15 +216,17 @@ export const LOCAL_TOOLS = [
     input: {
       map: z.string().describe("Map id that map-build has saved"),
       name: z.string().min(1).max(100).describe("Scene name"),
+      theme: z.enum(THEMES).optional()
+        .describe("Dungeon Draw look: e.g. dirt, cavern, cobblestone, grass, woodPlanks, marble, water, basicBlack. Default: Dungeon Draw's default"),
       reason: z.string().describe("One sentence for the GM's approval dialog"),
     },
     // Returns the arguments for the browser tool; the geometry never passes through Claude.
-    run: async ({ map, name, reason }) => {
+    run: async ({ map, name, theme, reason }) => {
       const file = path.join(workDir(map), "build.json");
       if (!existsSync(file)) throw new Error(`Map "${map}" has not been built yet; run map-build first`);
       const b = JSON.parse(readFileSync(file, "utf8"));
       return {
-        name, reason,
+        name, reason, theme,
         width: b.width, height: b.height, gridSize: b.cellSize,
         wkt: b.wkt, doors: b.doors, secretDoors: b.secretDoors, interiorWalls: b.interiorWalls,
         stairs: b.stairs ?? [],

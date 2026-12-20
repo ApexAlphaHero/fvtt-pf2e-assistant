@@ -34,5 +34,8 @@
   "PF2EAI.Conversations.Delete": "Delete conversation",
   "PF2EAI.Conversations.DeleteConfirm": "Delete “{title}”? It cannot be resumed afterwards.",
   "PF2EAI.Settings.Retention.Name": "Keep conversations (days)",
-  "PF2EAI.Settings.Retention.Hint": "Saved conversations are deleted from the assistant container this many days after their last message. 0 keeps them forever. Applies to this world."
+  "PF2EAI.Settings.Retention.Hint": "Saved conversations are deleted from the assistant container this many days after their last message. 0 keeps them forever. Applies to this world.",
+  "PF2EAI.Copy": "Copy",
+  "PF2EAI.CopyChat": "Copy the whole conversation",
+  "PF2EAI.Copied": "Copied to the clipboard."
 }

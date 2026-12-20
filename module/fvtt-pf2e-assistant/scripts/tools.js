@@ -297,6 +297,34 @@ function placeableSummary(doc) {
 
 // ---------------------------------------------------------------- handlers
 
+/**
+ * Dungeon Draw's built-in themes (dungeon-draw 5.0.0, MIT, (c) Matthew McGlincy):
+ * what each changes from the default drawing config.
+ */
+const DD_TEX = "modules/dungeon-draw/assets/textures/";
+const DD_THEMES = {
+  default: {},
+  arcPavement: { doorColor: "#111111", floorTexture: `${DD_TEX}Arc_Pavement_001_basecolor.jpg`, invisibleWallThickness: 10, wallColor: "#111111", wallThickness: 12 },
+  basicBlack: { doorColor: "#0D0D0D", doorFillOpacity: 0, exteriorShadowOpacity: 0, interiorShadowOpacity: 0, invisibleWallColor: "#0D0D0D", floorColor: "#FFFFFF", sceneBackgroundColor: "#0D0D0D", sceneGridOpacity: 1, secretDoorSColor: "#0D0D0D", wallColor: "#0D0D0D" },
+  cavern: { doorColor: "#2B2D2F", invisibleWallThickness: 10, floorTexture: `${DD_TEX}Stylized_Stone_Floor_002_bw.jpg`, wallColor: "#2B2D2F", wallThickness: 12 },
+  checkerboard: { doorFillColor: "#C2BFB0", floorTexture: `${DD_TEX}sci_fi_texture_150_by_llexandro_d939vk9.png`, invisibleWallFillColor: "#C2BFB0", invisibleWallThickness: 8, secretDoorSColor: "#C2BFB0", wallThickness: 10 },
+  cobblestone: { doorColor: "#222222", doorFillColor: "#FFFFFF", floorTexture: `${DD_TEX}Cobblestone_001_COLOR.jpg`, invisibleWallColor: "#222222", invisibleWallFillColor: "#FFFFFF", invisibleWallThickness: 10, secretDoorSColor: "#FFFFFF", wallColor: "#222222", wallThickness: 12 },
+  dirt: { doorColor: "#1a1714", doorFillColor: "#8d7862", floorTexture: `${DD_TEX}Ground_Dirt_007_basecolor.jpg`, invisibleWallColor: "#1a1714", invisibleWallFillColor: "#8d7862", invisibleWallThickness: 8, secretDoorSColor: "#8d7862", wallColor: "#1a1714", wallThickness: 10 },
+  dungeonSquares: { doorColor: "#111111", floorTexture: `${DD_TEX}outdoor+stone+tiles+pavement.jpg`, invisibleWallColor: "#111111", invisibleWallThickness: 10, wallColor: "#111111", wallThickness: 12 },
+  grass: { doorColor: "#72471d", doorFillColor: "#eee8c1", floorTexture: `${DD_TEX}Grass_001_COLOR.jpg`, invisibleWallColor: "#72471d", invisibleWallFillColor: "#eee8c1", invisibleWallThickness: 10, secretDoorSColor: "#eee8c1", wallColor: "#72471d", wallThickness: 10 },
+  groovyCarpet: { doorColor: "#2B2D2F", floorTexture: `${DD_TEX}Fabric_Rug_006_basecolor.jpg`, invisibleWallColor: "#2B2D2F", invisibleWallThickness: 10, wallColor: "#2B2D2F", wallThickness: 12 },
+  hexagon: { doorColor: "#282828", doorFillColor: "#D1BD8A", floorTexture: `${DD_TEX}Rocks_Hexagons_002_basecolor.jpg`, invisibleWallColor: "#282828", invisibleWallFillColor: "#D1BD8A", invisibleWallThickness: 10, secretDoorSColor: "#D1BD8A", wallColor: "#282828", wallThickness: 12 },
+  marble: { doorColor: "#686882", floorTexture: `${DD_TEX}Marble_Tiles_001_basecolor.jpg`, invisibleWallColor: "#686882", wallColor: "#686882" },
+  metalGrid: { doorColor: "#27251A", doorFillColor: "#AAAAAA", floorTexture: `${DD_TEX}Sci-fi_Floor_002_basecolor.jpg`, invisibleWallColor: "#27251A", invisibleWallFillColor: "#AAAAAA", secretDoorSColor: "#AAAAAA", wallColor: "#27251A" },
+  metalSquares: { doorFillColor: "#C0C0C0", floorTexture: `${DD_TEX}sci_fi_texture_212_by_llexandro_dcuxgum.png`, invisibleWallFillColor: "#C0C0C0", secretDoorSColor: "#C0C0C0" },
+  moldvayBlue: { doorColor: "#3A9FF2", doorFillOpacity: 0, doorThickness: 35, exteriorShadowOpacity: 0, floorColor: "#FFFFFF", interiorShadowOpacity: 0, invisibleWallColor: "#3A9FF2", invisibleWallFillOpacity: 0, sceneBackgroundColor: "#3A9FF2", sceneGridColor: "#3A9FF2", sceneGridOpacity: 1, secretDoorSColor: "#3A9FF2", wallColor: "#3A9FF2" },
+  neonBlueprint: { doorColor: "#3A9FF2", doorFillOpacity: 0, doorThickness: 35, exteriorShadowColor: "#18495E", floorColor: "#142A3B", interiorShadowColor: "#1B7FAB", invisibleWallColor: "#3A9FF2", invisibleWallFillOpacity: 0, invisibleWallLineThickness: 1, invisibleWallThickness: 6, sceneBackgroundColor: "#171008", sceneGridColor: "#4C89A1", sceneGridOpacity: 1, secretDoorSColor: "#3A9FF2", wallColor: "#63C9E6", wallThickness: 4 },
+  ruddyPaper: { doorColor: "#913B55", doorFillColor: "#FADEE6", floorTexture: `${DD_TEX}Paper_Recycled_001_COLOR.jpg`, floorTextureTint: "#F9FAE6", exteriorShadowOpacity: 0, interiorShadowOpacity: 0, invisibleWallColor: "#913B55", invisibleWallFillColor: "#FADEE6", sceneBackgroundColor: "#EBD3BC", sceneGridColor: "#594026", sceneGridOpacity: 1, secretDoorSColor: "#913B55", wallColor: "#9A6D54" },
+  water: { doorColor: "#203246", floorTexture: `${DD_TEX}Water_001_COLOR.jpg`, invisibleWallColor: "#203246", invisibleWallLineThickness: 1, invisibleWallThickness: 4, wallColor: "#203246", wallThickness: 5 },
+  woodPlanks: { doorColor: "#332211", floorTexture: `${DD_TEX}Old_Wooden_Plank_Seamless_Texture_765.jpg`, invisibleWallColor: "#332211", invisibleWallThickness: 13, wallColor: "#332211", wallTexture: `${DD_TEX}Bark_002_bw.jpg`, wallTextureTint: "#7e5935", wallThickness: 15 },
+  xenomorph: { doorColor: "#8AF0F0", doorFillColor: "#255151", doorLineThickness: 5, doorThickness: 20, exteriorShadowColor: "#00838C", floorColor: "#255151", interiorShadowColor: "#00838C", invisibleWallColor: "#8AF0F0", invisibleWallFillColor: "#255151", invisibleWallLineThickness: 1, invisibleWallThickness: 6, sceneBackgroundColor: "#002222", sceneGridColor: "#ffffff", sceneGridOpacity: 1, secretDoorSColor: "#8AF0F0", wallColor: "#8AF0F0" },
+};
+
 const HANDLERS = {
   "world-info": () => {
     const combat = game.combat;
@@ -709,7 +737,8 @@ const HANDLERS = {
   },
 
   "build-dungeon-scene": async (args, ctx) => {
-    const { name, reason, width, height, gridSize, wkt, doors = [], secretDoors = [], interiorWalls = [], stairs = [] } = args;
+    const { name, reason, theme, width, height, gridSize, wkt, doors = [], secretDoors = [], interiorWalls = [], stairs = [] } = args;
+    if (theme && !DD_THEMES[theme]) throw new Error(`Unknown Dungeon Draw theme "${theme}".`);
     if (!game.modules.get("dungeon-draw")?.active) {
       throw new Error("The Dungeon Draw module is not active in this world. Ask the GM to enable it, then retry.");
     }
@@ -718,6 +747,7 @@ const HANDLERS = {
     }
     const summary = {
       scene: name,
+      theme: theme ?? "default",
       size: `${Math.round(width / gridSize)} × ${Math.round(height / gridSize)} squares at ${gridSize} px`,
       doors: doors.length,
       secretDoors: secretDoors.length,
@@ -761,8 +791,18 @@ const HANDLERS = {
         x3: q.x3 + dx, y3: q.y3 + dy, x4: q.x4 + dx, y4: q.y4 + dy,
       })),
       windows: [],
-      config: {},
+      // The new dungeon's default config, with the theme's changes on top.
+      config: foundry.utils.mergeObject(foundry.utils.deepClone(dungeon.state()?.config ?? {}), DD_THEMES[theme ?? "default"]),
     };
+    // A theme also sets the scene's background and grid, as picking it in Configure does.
+    const look = state.config;
+    if (theme && theme !== "default") {
+      await scene.update({
+        backgroundColor: look.sceneBackgroundColor ?? "#999999",
+        "grid.color": look.sceneGridColor ?? "#000000",
+        "grid.alpha": look.sceneGridOpacity ?? 0.2,
+      });
+    }
     await dungeon.journalEntry.setFlag("dungeon-draw", "dungeonState", JSON.stringify(state));
     await dungeon.loadFromJournalEntry();
     // Saving through Dungeon Draw draws the map and (if its makeFoundryWalls

@@ -626,6 +626,166 @@ def build(work, plan, cell):
     }
 
 
+# ---------------------------------------------------------------- generate
+
+GEN_PX = 50  # pixels per square in a generated map's background
+
+
+def generate(work, spec):
+    """Lay out rooms and hallways on an empty grid and save it like an analysed map."""
+    import random
+
+    rng = random.Random(spec.get("seed"))
+    seed = spec.get("seed")
+    if seed is None:
+        seed = random.randrange(1, 10**6)
+        rng = random.Random(seed)
+    width = 2 if spec.get("corridorWidth") == 2 else 1
+    want_doors = spec.get("doors", True)
+    rooms_in = spec.get("rooms", 5)
+
+    rooms = []  # (r0, c0, h, w)
+    if isinstance(rooms_in, list):
+        for i, rm in enumerate(rooms_in):
+            try:
+                r0, c0 = parse_cell(rm["at"])
+                h, w = int(rm["height"]), int(rm["width"])
+            except (KeyError, ValueError, TypeError):
+                fail(f"rooms[{i}] needs at (a square like C3), width and height")
+            if h < 1 or w < 1:
+                fail(f"rooms[{i}] must be at least 1x1")
+            rooms.append((r0, c0, h, w))
+        cols = int(spec.get("cols") or max(c0 + w for r0, c0, h, w in rooms) + 1)
+        rows = int(spec.get("rows") or max(r0 + h for r0, c0, h, w in rooms) + 1)
+        for i, (r0, c0, h, w) in enumerate(rooms):
+            if r0 < 0 or c0 < 0 or r0 + h > rows or c0 + w > cols:
+                fail(f"rooms[{i}] does not fit on a {cols}x{rows} map")
+    else:
+        n = int(rooms_in)
+        if not 1 <= n <= 30:
+            fail("rooms must be 1-30, or a list of rooms")
+        lo, hi = int(spec.get("minRoom", 4)), int(spec.get("maxRoom", 8))
+        lo, hi = max(2, min(lo, hi)), max(2, max(lo, hi))
+        total = n * (hi + 3) ** 2 * 1.1
+        rows = int(spec.get("rows") or max(12, round((total / 1.3) ** 0.5)))
+        cols = int(spec.get("cols") or max(16, round(rows * 1.3)))
+        for _ in range(4):
+            rooms = []
+            for _ in range(n * 200):
+                if len(rooms) == n:
+                    break
+                h, w = rng.randint(lo, hi), rng.randint(lo, hi)
+                if h + 2 > rows or w + 2 > cols:
+                    continue
+                r0, c0 = rng.randint(1, rows - h - 1), rng.randint(1, cols - w - 1)
+                if all(r0 + h + 2 <= a or a + ah + 2 <= r0 or c0 + w + 2 <= b or b + bw + 2 <= c0
+                       for a, b, ah, bw in rooms):
+                    rooms.append((r0, c0, h, w))
+            if len(rooms) == n or spec.get("rows") or spec.get("cols"):
+                break
+            rows, cols = rows + 4, cols + 5
+        if len(rooms) < n:
+            fail(f"only {len(rooms)} of {n} rooms fit on a {cols}x{rows} map; make it bigger or the rooms smaller")
+    if not (4 <= cols <= 200 and 4 <= rows <= 200):
+        fail("the map must be 4-200 squares each way")
+
+    room_of = [[0] * cols for _ in range(rows)]  # 0 = not a room, else room number
+    for i, (r0, c0, h, w) in enumerate(rooms, 1):
+        for r in range(r0, r0 + h):
+            for c in range(c0, c0 + w):
+                room_of[r][c] = room_of[r][c] or i
+    floor = [[room_of[r][c] > 0 for c in range(cols)] for r in range(rows)]
+    centre = [(r0 + h // 2, c0 + w // 2) for r0, c0, h, w in rooms]
+
+    # Which rooms to link: the GM's list, else a spanning tree plus a few loops.
+    links = []
+    if spec.get("connections"):
+        for pair in spec["connections"]:
+            a, b = int(pair[0]), int(pair[1])
+            if not (1 <= a <= len(rooms) and 1 <= b <= len(rooms)) or a == b:
+                fail(f"bad connection {pair}: use room numbers 1-{len(rooms)}")
+            links.append((a - 1, b - 1))
+    elif len(rooms) > 1:
+        dist = lambda a, b: abs(centre[a][0] - centre[b][0]) + abs(centre[a][1] - centre[b][1])
+        inside, rest = {0}, set(range(1, len(rooms)))
+        while rest:
+            a, b = min(((a, b) for a in inside for b in rest), key=lambda e: dist(*e))
+            links.append((a, b))
+            inside.add(b)
+            rest.discard(b)
+        extra = int(spec.get("loops", 1 if len(rooms) >= 4 else 0))
+        spare = sorted(((a, b) for a in range(len(rooms)) for b in range(a + 1, len(rooms))
+                        if (a, b) not in links and (b, a) not in links), key=lambda e: dist(*e))
+        links += spare[:max(0, extra)]
+
+    openings = set()  # frozenset({(r, c), (r2, c2)}) edges where a hallway meets a room
+    corridor = set()
+    for a, b in links:
+        (ra, ca), (rb, cb) = centre[a], centre[b]
+        path = []
+        if rng.random() < 0.5:
+            path += [(ra, c) for c in range(ca, cb, 1 if cb > ca else -1)]
+            path += [(r, cb) for r in range(ra, rb, 1 if rb > ra else -1)]
+        else:
+            path += [(r, ca) for r in range(ra, rb, 1 if rb > ra else -1)]
+            path += [(rb, c) for c in range(ca, cb, 1 if cb > ca else -1)]
+        path.append((rb, cb))
+        for k, (r, c) in enumerate(path):
+            # a 2-wide hallway also takes the square to the right of / below its direction
+            nxt = path[k + 1] if k + 1 < len(path) else path[k - 1] if k else (r, c)
+            horizontal = nxt[0] == r
+            cells = [(r, c)] + ([(r + 1, c) if horizontal else (r, c + 1)] if width == 2 else [])
+            for (y, x) in cells:
+                if 0 <= y < rows and 0 <= x < cols and not room_of[y][x]:
+                    floor[y][x] = True
+                    corridor.add((y, x))
+        for k in range(len(path) - 1):
+            (r1, c1), (r2, c2) = path[k], path[k + 1]
+            horizontal = r1 == r2
+            for off in range(width):
+                p = (r1 + off, c1) if horizontal else (r1, c1 + off)
+                q = (r2 + off, c2) if horizontal else (r2, c2 + off)
+                if not all(0 <= y < rows and 0 <= x < cols for y, x in (p, q)):
+                    continue
+                if bool(room_of[p[0]][p[1]]) != bool(room_of[q[0]][q[1]]):
+                    openings.add(frozenset((p, q)))
+
+    def edge(p, q):
+        (r1, c1), (r2, c2) = sorted((p, q))
+        return f"{cell_ref(r1, c1)}:{'E' if r1 == r2 else 'S'}"
+
+    doors = sorted(edge(*tuple(e)) for e in openings) if want_doors else []
+    # Thin walls where a hallway runs alongside a room without an opening.
+    walls = set()
+    for (r, c) in corridor:
+        for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            y, x = r + dr, c + dc
+            if 0 <= y < rows and 0 <= x < cols and room_of[y][x] and frozenset(((r, c), (y, x))) not in openings:
+                walls.add(edge((r, c), (y, x)))
+
+    plan = {"rows": ["".join(FLOOR if floor[r][c] else SOLID for c in range(cols)) for r in range(rows)],
+            "doors": doors, "secretDoors": [], "walls": sorted(walls), "stairs": []}
+
+    # Plain grid-paper background, so view and build work as for an imported map.
+    img = Image.new("RGB", (cols * GEN_PX, rows * GEN_PX), (238, 234, 222))
+    d = ImageDraw.Draw(img)
+    for c in range(cols + 1):
+        d.line([(c * GEN_PX, 0), (c * GEN_PX, rows * GEN_PX)], fill=(190, 185, 170))
+    for r in range(rows + 1):
+        d.line([(0, r * GEN_PX), (cols * GEN_PX, r * GEN_PX)], fill=(190, 185, 170))
+    img.save(os.path.join(work, "map.png"))
+    room_list = [{"room": i, "squares": f"{cell_ref(r0, c0)}:{cell_ref(r0 + h - 1, c0 + w - 1)}",
+                  "size": f"{w}x{h}"} for i, (r0, c0, h, w) in enumerate(rooms, 1)]
+    meta = {"generated": True, "seed": seed, "cols": cols, "rows": rows,
+            "grid": {"periodX": GEN_PX, "periodY": GEN_PX, "offsetX": 0, "offsetY": 0},
+            "plan": plan["rows"], "proposedPlan": plan, "unsure": [], "rooms": room_list,
+            "links": [[a + 1, b + 1] for a, b in links]}
+    json.dump(meta, open(os.path.join(work, "grid.json"), "w"), ensure_ascii=False)
+    preview, _ = render(work, plan=plan, out_name="overlay.jpg")
+    return {"ok": True, "seed": seed, "cols": cols, "rows": rows, "rooms": room_list,
+            "links": meta["links"], "proposedPlan": plan, "overlay": preview}
+
+
 # ---------------------------------------------------------------- main
 
 def main():
@@ -645,6 +805,9 @@ def main():
     b.add_argument("--work", required=True)
     b.add_argument("--plan", required=True)
     b.add_argument("--cell", type=int, default=150)
+    g = sub.add_parser("generate")
+    g.add_argument("--work", required=True)
+    g.add_argument("--spec", required=True, help="JSON file: rooms, cols, rows, corridorWidth, doors, loops, connections, seed")
     args = ap.parse_args()
 
     if args.cmd == "analyze":
@@ -669,6 +832,8 @@ def main():
     elif args.cmd == "build":
         plan = json.load(open(args.plan))
         print(json.dumps(build(args.work, plan, args.cell), ensure_ascii=False))
+    elif args.cmd == "generate":
+        print(json.dumps(generate(args.work, json.load(open(args.spec))), ensure_ascii=False))
 
 
 if __name__ == "__main__":

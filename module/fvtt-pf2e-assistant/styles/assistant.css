@@ -153,3 +153,25 @@
 .fvtt-pf2e-assistant .conversation-date { font-size: 0.85em; opacity: 0.65; }
 .fvtt-pf2e-assistant .conversation-delete { flex: 0 0 auto; opacity: 0.5; }
 .fvtt-pf2e-assistant .conversation-delete:hover { opacity: 1; }
+
+/* Copying: chat text is selectable, and each message has a copy button. */
+.fvtt-pf2e-assistant .bubble.user,
+.fvtt-pf2e-assistant .bubble.assistant,
+.fvtt-pf2e-assistant .bubble.tool,
+.fvtt-pf2e-assistant .bubble.error,
+.fvtt-pf2e-assistant .bubble.notice {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+.fvtt-pf2e-assistant .bubble { position: relative; }
+.fvtt-pf2e-assistant .bubble .copy {
+  position: absolute; top: 0.2rem; right: 0.3rem;
+  opacity: 0; transition: opacity 0.15s; cursor: pointer; font-size: 0.85em;
+  user-select: none;
+}
+.fvtt-pf2e-assistant .bubble:hover .copy,
+.fvtt-pf2e-assistant .bubble .copy:focus { opacity: 0.7; }
+.fvtt-pf2e-assistant .bubble .copy:hover { opacity: 1; }
+.fvtt-pf2e-assistant .bubble.user,
+.fvtt-pf2e-assistant .bubble.assistant { padding-right: 1.5rem; }

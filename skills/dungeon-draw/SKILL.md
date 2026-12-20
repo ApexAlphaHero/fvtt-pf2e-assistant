@@ -159,8 +159,11 @@ Background and the clear buttons are GM-only). Tell the GM which button to press
   update (it shows the change on its next scene load). Walls are not rebuilt
   until a GM next changes the drawing in the module UI. Never hand-edit `wkt` or the segment arrays. Prefer telling
   the GM to use Configure.
-- **Creating a dungeon from scratch** with create-document is not supported: let
-  the GM start drawing; the module creates the folder, journal and note itself.
+- **Creating a dungeon from scratch** with create-document is not supported. To
+  build a new rooms-and-hallways scene from a description, use the
+  scene-from-prompt skill (map-generate, map-build, map-create-scene). For an
+  uploaded map, use map-import. Otherwise let the GM start drawing; the module
+  creates the folder, journal and note itself.
 
 ## Module commands
 

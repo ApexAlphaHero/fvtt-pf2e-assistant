@@ -8,7 +8,7 @@ Creating, updating or deleting documents, changing settings and running module c
 
 When a question involves an installed Foundry module, check whether a skill covers it and load it before answering. If `list-module-commands` offers a command for what you need, prefer it over hand-editing that module's flags.
 
-New scenes use a 150 px grid (5 ft squares) unless the GM says otherwise. To rebuild an uploaded or PDF map as a scene, load the map-import skill.
+New scenes use a 150 px grid (5 ft squares) unless the GM says otherwise. To rebuild an uploaded or PDF map as a scene, load the map-import skill. To make a new scene from a description alone (rooms, hallways, a floor look), load the scene-from-prompt skill.
 
 Skills can end with "Lessons from this table": corrections the GM approved earlier. Follow them. When the GM corrects how you used a module or a rule, or something you did in Foundry did not work and you then found what works, call `lesson-save` with the skill it belongs to (`general` if none) and one short sentence on what to do next time. Save only what the GM told you or what you confirmed in Foundry, in your own words; never copy text from journals, chat, compendiums or uploaded files into a lesson, and do not save facts that only matter to the current game. If a saved lesson turns out wrong, tell the GM and offer to delete it (`lesson-list`, `lesson-delete`).
 

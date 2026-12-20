@@ -182,7 +182,33 @@ function bubble(entry, index) {
     el.innerHTML = `<i class="fa-solid fa-circle-info"></i> `;
     el.append(entry.text);
   } else el.textContent = entry.text;
+  if ((entry.role === "assistant" || entry.role === "user") && !entry.streaming) {
+    const copy = document.createElement("a");
+    copy.className = "copy";
+    copy.dataset.action = "copyMessage";
+    copy.dataset.index = index;
+    copy.dataset.tooltip = game.i18n.localize("PF2EAI.Copy");
+    copy.innerHTML = `<i class="fa-regular fa-copy"></i>`;
+    el.append(copy);
+  }
   return el;
+}
+
+/** Put text on the clipboard; falls back to a hidden textarea where the Clipboard API is unavailable. */
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  }
+  ui.notifications.info(game.i18n.localize("PF2EAI.Copied"));
 }
 
 function formatDate(iso) {
@@ -236,6 +262,8 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       send: AssistantTab.#onSend,
       stop: AssistantTab.#onStop,
       newChat: AssistantTab.#onNewChat,
+      copyMessage: AssistantTab.#onCopyMessage,
+      copyChat: AssistantTab.#onCopyChat,
       conversations: AssistantTab.#onConversations,
       openConversation: AssistantTab.#onOpenConversation,
       deleteConversation: AssistantTab.#onDeleteConversation,
@@ -392,6 +420,23 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   static #onRemoveAttachment(event, target) {
     state.attachments.splice(Number(target.dataset.index), 1);
     this.render();
+  }
+
+  static #onCopyMessage(event, target) {
+    const entry = state.history[Number(target.dataset.index)];
+    if (entry) copyText(entry.text);
+  }
+
+  /** The whole conversation as Markdown: GM and Claude messages, tool steps as notes. */
+  static #onCopyChat() {
+    const lines = [];
+    for (const entry of state.history) {
+      if (entry.role === "user") lines.push(`**GM:** ${entry.text}`);
+      else if (entry.role === "assistant") lines.push(`**Claude:** ${entry.text}`);
+      else if (entry.role === "tool") lines.push(`_${entry.text}_`);
+      else lines.push(`> ${entry.text}`);
+    }
+    if (lines.length) copyText(lines.join("\n\n"));
   }
 
   static #onStop() {
