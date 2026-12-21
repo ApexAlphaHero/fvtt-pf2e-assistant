@@ -64,6 +64,7 @@ docker run -d --name fvtt-pf2e-assistant \
 | `BRIDGE_TOKEN` | yes | A long random secret. The module's settings can generate one. |
 | `CLAUDE_MODEL` | no | `sonnet`, `opus`, or a model id. Blank uses your account's default. |
 | `CLAUDE_CODE_VERSION` | no | `latest` (default, updates on each start) or a pinned version. |
+| `WORLD_MEMORY_DAYS` | no | Days before the assistant forgets a world's module list if that world is not used (default 60; `0` keeps it forever). |
 
 | Volume | What it holds |
 | --- | --- |

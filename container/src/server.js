@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { Conversations, SESSION_ID } from "./conversations.js";
 import { generalLessons, syncSkills } from "./lessons.js";
-import { readWorld, worldSection } from "./world.js";
+import { WorldMemory, readWorld, rememberNotice, worldSection } from "./world.js";
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8765);
@@ -43,7 +43,12 @@ try {
 // Saved conversations, kept for each world's retention period.
 const conversations = new Conversations(WORKDIR);
 conversations.onTitle = (id, title) => send(gm, { type: "conversationTitle", id, title });
-setInterval(() => conversations.prune(), 6 * 60 * 60 * 1000).unref();
+// What each world runs, kept until it goes unused for WORLD_MEMORY_DAYS.
+const worlds = new WorldMemory();
+setInterval(() => {
+  conversations.prune();
+  worlds.prune();
+}, 6 * 60 * 60 * 1000).unref();
 
 const PROMPT_FILE = "/tmp/fvtt-pf2e-assistant-prompt.md";
 /**
@@ -53,7 +58,7 @@ const PROMPT_FILE = "/tmp/fvtt-pf2e-assistant-prompt.md";
 function promptFile(ws) {
   writeFileSync(
     PROMPT_FILE,
-    readFileSync(path.join(APP_DIR, "system-prompt.md"), "utf8") + generalLessons() + worldSection(ws?.worldInfo)
+    readFileSync(path.join(APP_DIR, "system-prompt.md"), "utf8") + generalLessons() + worldSection(worlds.use(ws?.world))
   );
   return PROMPT_FILE;
 }
@@ -355,10 +360,12 @@ wss.on("connection", (ws) => {
       gm = ws;
       ws.world = typeof msg.world === "string" ? msg.world.slice(0, 100) : null;
       ws.user = typeof msg.user === "string" ? msg.user.slice(0, 100) : null;
-      ws.worldInfo = readWorld(msg);
+      const remembered = worlds.remember(ws.world, readWorld(msg));
       if (msg.retentionDays !== undefined) conversations.setRetention(ws.world, msg.retentionDays);
       console.log(`GM connected: ${msg.user ?? "?"} in world ${msg.world ?? "?"}`);
       send(ws, { type: "ready", busy: Boolean(run && !run.answered) });
+      const notice = rememberNotice(remembered);
+      if (notice) send(ws, { type: "notice", message: notice });
       return;
     }
 
