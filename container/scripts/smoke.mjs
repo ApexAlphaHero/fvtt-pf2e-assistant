@@ -33,7 +33,7 @@ try {
   // Fake GM browser that answers tool calls.
   const gm = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   await new Promise((ok) => gm.on("open", ok));
-  gm.send(JSON.stringify({ type: "hello", token: TOKEN, user: "smoke", world: "test" }));
+  gm.send(JSON.stringify({ type: "hello", token: TOKEN, user: "smoke", world: "test", foundry: "14.371", system: { id: "pf2e", version: "8.7.2" }, modules: [{ id: "item-piles", title: "Item Piles", version: "3", problems: [] }] }));
   const ready = await new Promise((ok) => gm.once("message", (m) => ok(JSON.parse(m))));
   check(ready.type === "ready", "GM hello accepted");
   gm.on("message", (raw) => {

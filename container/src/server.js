@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { WebSocketServer } from "ws";
 import { Conversations, SESSION_ID } from "./conversations.js";
 import { generalLessons, syncSkills } from "./lessons.js";
+import { readWorld, worldSection } from "./world.js";
 
 const APP_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PORT = Number(process.env.PORT ?? 8765);
@@ -45,9 +46,15 @@ conversations.onTitle = (id, title) => send(gm, { type: "conversationTitle", id,
 setInterval(() => conversations.prune(), 6 * 60 * 60 * 1000).unref();
 
 const PROMPT_FILE = "/tmp/fvtt-pf2e-assistant-prompt.md";
-/** System prompt for one run: the shipped prompt plus the general lessons. */
-function promptFile() {
-  writeFileSync(PROMPT_FILE, readFileSync(path.join(APP_DIR, "system-prompt.md"), "utf8") + generalLessons());
+/**
+ * System prompt for one run: the shipped prompt, the general lessons and what
+ * the GM's world runs compared with the skills.
+ */
+function promptFile(ws) {
+  writeFileSync(
+    PROMPT_FILE,
+    readFileSync(path.join(APP_DIR, "system-prompt.md"), "utf8") + generalLessons() + worldSection(ws?.worldInfo)
+  );
   return PROMPT_FILE;
 }
 
@@ -103,7 +110,7 @@ function failPending(reason) {
 
 // ---------------------------------------------------------------- Claude runs
 
-function claudeArgs(sessionId) {
+function claudeArgs(ws, sessionId) {
   const args = [
     "-p",
     "--output-format", "stream-json",
@@ -120,7 +127,7 @@ function claudeArgs(sessionId) {
     // --add-dir folders below; dontAsk denies everything else.
     "--allowedTools", "mcp__foundry", "Skill",
     "--permission-mode", "dontAsk",
-    "--append-system-prompt-file", promptFile(),
+    "--append-system-prompt-file", promptFile(ws),
     // Retention is the bridge's job (each world's setting); stop Claude Code's
     // own 30-day cleanup from deleting conversations before that.
     "--settings", JSON.stringify({ cleanupPeriodDays: 3650 }),
@@ -147,7 +154,7 @@ function startRun(ws, text, sessionId) {
     send(ws, { type: "notice", message: "That conversation is no longer saved, so this starts a new one." });
     sessionId = null;
   }
-  const child = spawn("claude", claudeArgs(sessionId), {
+  const child = spawn("claude", claudeArgs(ws, sessionId), {
     cwd: WORKDIR,
     stdio: ["pipe", "pipe", "pipe"],
   });
@@ -348,6 +355,7 @@ wss.on("connection", (ws) => {
       gm = ws;
       ws.world = typeof msg.world === "string" ? msg.world.slice(0, 100) : null;
       ws.user = typeof msg.user === "string" ? msg.user.slice(0, 100) : null;
+      ws.worldInfo = readWorld(msg);
       if (msg.retentionDays !== undefined) conversations.setRetention(ws.world, msg.retentionDays);
       console.log(`GM connected: ${msg.user ?? "?"} in world ${msg.world ?? "?"}`);
       send(ws, { type: "ready", busy: Boolean(run && !run.answered) });

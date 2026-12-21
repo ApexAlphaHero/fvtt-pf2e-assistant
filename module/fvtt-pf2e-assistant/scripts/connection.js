@@ -63,6 +63,9 @@ export class BridgeConnection {
         user: game.user.name,
         world: game.world.id,
         retentionDays: game.settings.get(MODULE_ID, "retentionDays"),
+        foundry: game.version,
+        system: { id: game.system.id, version: game.system.version },
+        modules: activeModules(),
       }));
     });
     ws.addEventListener("message", (event) => this.#onMessage(ws, event));
@@ -122,4 +125,28 @@ export class BridgeConnection {
   cancel() {
     if (this.#ws?.readyState === WebSocket.OPEN) this.#ws.send(JSON.stringify({ type: "cancel" }));
   }
+}
+
+/**
+ * The world's active modules, with a note on any that may not be working:
+ * a required module that is not active, made for other game systems, or
+ * marked as not compatible with this Foundry version.
+ */
+function activeModules() {
+  const generation = Number(game.release?.generation ?? String(game.version).split(".")[0]);
+  const out = [];
+  for (const m of game.modules) {
+    if (!m.active) continue;
+    const problems = [];
+    for (const req of m.relationships?.requires ?? []) {
+      if (req.type && req.type !== "module") continue;
+      if (!game.modules.get(req.id)?.active) problems.push(`needs module "${req.id}", which is not active`);
+    }
+    const systems = [...(m.relationships?.systems ?? [])].map((s) => s.id);
+    if (systems.length && !systems.includes(game.system.id)) problems.push(`made for ${systems.join(", ")}, not ${game.system.id}`);
+    const maximum = Number(String(m.compatibility?.maximum ?? "").split(".")[0]);
+    if (maximum && maximum < generation) problems.push(`marked as working only up to Foundry ${m.compatibility.maximum}`);
+    out.push({ id: m.id, title: m.title, version: m.version, problems });
+  }
+  return out;
 }
