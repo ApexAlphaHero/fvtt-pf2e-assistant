@@ -63,6 +63,12 @@ function tab() {
   return ui.pf2eAssistant?.rendered ? ui.pf2eAssistant : null;
 }
 
+/** The sidebar tab and its pop-out window, whichever are open. */
+function views() {
+  const main = ui.pf2eAssistant;
+  return [main, main?.popout].filter((v) => v?.rendered);
+}
+
 function lastStreaming() {
   const last = state.history.at(-1);
   return last?.role === "assistant" && last.streaming ? last : null;
@@ -89,10 +95,10 @@ connection.on((event) => {
       if (!entry) {
         entry = { role: "assistant", text: "", streaming: true };
         state.history.push(entry);
-        tab()?.renderLog();
+        views().forEach((v) => v.renderLog());
       }
       entry.text += event.delta;
-      tab()?.updateLastBubble();
+      views().forEach((v) => v.updateLastBubble());
       return;
     }
     case "textEnd": {
@@ -103,7 +109,7 @@ connection.on((event) => {
     case "tool":
       if (lastStreaming()) lastStreaming().streaming = false;
       state.history.push({ role: "tool", text: toolLabel(event.name, event.input) });
-      tab()?.renderLog();
+      views().forEach((v) => v.renderLog());
       return;
     case "done":
       state.busy = false;
@@ -128,12 +134,12 @@ connection.on((event) => {
       return;
     case "conversations":
       state.conversations = event.items ?? [];
-      if (state.view === "conversations") tab()?.renderLog();
+      if (state.view === "conversations") views().forEach((v) => v.renderLog());
       return;
     case "conversationTitle": {
       const item = state.conversations?.find((c) => c.id === event.id);
       if (item) item.title = event.title;
-      if (state.view === "conversations") tab()?.renderLog();
+      if (state.view === "conversations") views().forEach((v) => v.renderLog());
       return;
     }
     case "transcript":
@@ -162,7 +168,11 @@ function markdown(text) {
   const safe = escapeHtml(text);
   if (globalThis.showdown) {
     converter ??= new showdown.Converter({ tables: true, strikethrough: true, openLinksInNewWindow: true });
-    return converter.makeHtml(safe);
+    // Tables scroll sideways in their own box instead of being cut off.
+    return converter
+      .makeHtml(safe)
+      .replace(/<table>/g, '<div class="table-wrap"><table>')
+      .replace(/<\/table>/g, "</table></div>");
   }
   return safe.replace(/\n/g, "<br>");
 }
@@ -257,7 +267,9 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
 
   static DEFAULT_OPTIONS = {
     classes: ["fvtt-pf2e-assistant", "flexcol"],
-    window: { title: "PF2EAI.Title" },
+    // Used by the pop-out window; the sidebar copy has no frame.
+    window: { title: "PF2EAI.Title", resizable: true },
+    position: { width: 620, height: 760 },
     actions: {
       send: AssistantTab.#onSend,
       stop: AssistantTab.#onStop,
@@ -270,6 +282,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       attach: AssistantTab.#onAttach,
       removeAttachment: AssistantTab.#onRemoveAttachment,
       reconnect: AssistantTab.#onReconnect,
+      popout: AssistantTab.#onPopout,
     },
   };
 
@@ -290,6 +303,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       statusText: game.i18n.localize(`PF2EAI.Status.${status}`),
       statusClass: STATUS_CLASS[status] ?? "pending",
       canReconnect: status !== "connected" && status !== "connecting",
+      isPopout: this.isPopout,
     });
   }
 
@@ -323,6 +337,10 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       event.stopPropagation();
       for (const file of event.dataTransfer.files) await uploadAttachment(file);
     });
+  }
+
+  static #onPopout() {
+    ui.pf2eAssistant?.renderPopout();
   }
 
   /** Rebuild the message list from state. */

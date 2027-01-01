@@ -7,6 +7,11 @@
             <i class="fa-solid fa-plug"></i>
         </button>
         {{/if}}
+        {{#unless isPopout}}
+        <button type="button" class="icon" data-action="popout" data-tooltip="{{localize 'PF2EAI.Popout'}}">
+            <i class="fa-solid fa-up-right-from-square"></i>
+        </button>
+        {{/unless}}
         <button type="button" class="icon" data-action="copyChat" data-tooltip="{{localize 'PF2EAI.CopyChat'}}">
             <i class="fa-regular fa-copy"></i>
         </button>

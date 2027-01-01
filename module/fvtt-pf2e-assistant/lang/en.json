@@ -14,6 +14,7 @@
   "PF2EAI.Send": "Send",
   "PF2EAI.Stop": "Stop",
   "PF2EAI.NewChat": "New chat",
+  "PF2EAI.Popout": "Open in a window (drag its edge to resize)",
   "PF2EAI.Reconnect": "Reconnect",
   "PF2EAI.Empty": "Ask a rules question, look up a creature, or have me roll and apply conditions.",
   "PF2EAI.Thinking": "Thinking…",
