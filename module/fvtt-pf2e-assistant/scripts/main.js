@@ -291,6 +291,9 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   };
 
   #frame = null;
+  /** Keep the chat pinned to its newest message unless the GM scrolled up. */
+  #stick = true;
+  #resize = null;
 
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
@@ -310,6 +313,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
   _onRender(context, options) {
     super._onRender(context, options);
     this.renderLog();
+    this.#watchLog();
     const input = this.element.querySelector("textarea[name=prompt]");
     if (!input) return;
     input.value = state.draft;
@@ -343,6 +347,38 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
     ui.pf2eAssistant?.renderPopout();
   }
 
+  /**
+   * The log is often drawn while hidden (an inactive tab after a reload), when
+   * it has no height and cannot scroll. Scroll to the newest message whenever
+   * it gets its size (tab shown, window opened or resized), unless the GM had
+   * scrolled up to read.
+   */
+  #watchLog() {
+    this.#resize?.disconnect();
+    const log = this.element?.querySelector(".fvtt-pf2e-assistant-log");
+    if (!log) return;
+    log.addEventListener("scroll", () => {
+      if (log.clientHeight) this.#stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    });
+    this.#resize = new ResizeObserver(() => {
+      if (this.#stick && state.view !== "conversations") log.scrollTop = log.scrollHeight;
+    });
+    this.#resize.observe(log);
+  }
+
+  _onActivate() {
+    super._onActivate?.();
+    const log = this.element?.querySelector(".fvtt-pf2e-assistant-log");
+    if (log && this.#stick && state.view !== "conversations") {
+      requestAnimationFrame(() => (log.scrollTop = log.scrollHeight));
+    }
+  }
+
+  _onClose(options) {
+    this.#resize?.disconnect();
+    super._onClose(options);
+  }
+
   /** Rebuild the message list from state. */
   renderLog() {
     const log = this.element?.querySelector(".fvtt-pf2e-assistant-log");
@@ -364,6 +400,7 @@ class AssistantTab extends HandlebarsApplicationMixin(AbstractSidebarTab) {
       thinking.append(game.i18n.localize("PF2EAI.Thinking"));
       log.append(thinking);
     }
+    this.#stick = true;
     log.scrollTop = log.scrollHeight;
   }
 
